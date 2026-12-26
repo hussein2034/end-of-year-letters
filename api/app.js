@@ -1,0 +1,294 @@
+// End-of-Year Letters API. All content checks happen server-side.
+// Recipient initial payload contains NO letter content.
+const crypto = require('crypto');
+const store = require('../lib/store');
+
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'husseinkuti2020@gmail.com').toLowerCase();
+const SECRET = () => process.env.SESSION_SECRET || 'dev-only-secret-change-me';
+const MAX_PHOTO = 5 * 1024 * 1024;
+const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const hmac = s => crypto.createHmac('sha256', SECRET()).update(String(s)).digest('base64url');
+const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const id = () => crypto.randomBytes(12).toString('base64url');
+
+function hashSecret(secret) { // scrypt, for passwords and PINs
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(secret), salt, 64).toString('hex');
+  return `scrypt:${salt}:${hash}`;
+}
+function verifySecret(secret, stored) {
+  if (!stored) return false;
+  const [, salt, hash] = stored.split(':');
+  const calc = crypto.scryptSync(String(secret), salt, 64);
+  return crypto.timingSafeEqual(calc, Buffer.from(hash, 'hex'));
+}
+function sessionCookie(user) {
+  const payload = Buffer.from(JSON.stringify({ uid: user.id, email: user.email, exp: Date.now() + 30 * 864e5 })).toString('base64url');
+  return `session=${payload}.${hmac(payload)}; HttpOnly; Path=/; Max-Age=${30 * 86400}; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
+}
+function currentUser(req) {
+  const m = /(?:^|;\s*)session=([^;]+)/.exec(req.headers.cookie || '');
+  if (!m) return null;
+  const [payload, sig] = m[1].split('.');
+  if (!payload || sig !== hmac(payload)) return null;
+  try { const u = JSON.parse(Buffer.from(payload, 'base64url').toString()); return u.exp > Date.now() ? u : null; }
+  catch (e) { return null; }
+}
+function send(res, code, obj, headers) {
+  res.writeHead(code, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, headers || {}));
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > 9 * 1024 * 1024) reject(new Error('too-large')); else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
+const userPath = email => `users/${sha(norm(email))}.json`;
+const letterPath = lid => `letters/${lid}.json`;
+async function ownLetter(req, res, lid) {
+  const u = currentUser(req);
+  if (!u) { send(res, 401, { error: 'Log in first.' }); return null; }
+  const letter = await store.getJSON(letterPath(lid));
+  if (!letter || letter.ownerId !== u.uid) { send(res, 404, { error: 'Letter not found.' }); return null; }
+  return { u, letter };
+}
+function publicLetter(l) { // owner view, never includes hashes
+  const { pinHash, tokenHash, attempts, ...rest } = l;
+  return { ...rest, hasPin: !!pinHash, published: !!tokenHash };
+}
+function sniff(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50) return 'image/png';
+  if (buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+function photoSig(letterId, photoId, exp) { return hmac(`photo:${letterId}:${photoId}:${exp}`); }
+
+module.exports = async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const route = (url.searchParams.get('path') || url.pathname.replace(/^\/api\//, '')).replace(/^\//, '');
+  const method = req.method;
+  try {
+    // ---------- auth ----------
+    if (route === 'auth/signup' && method === 'POST') {
+      const b = await readBody(req);
+      const email = norm(b.email);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { error: 'Enter a valid email.' });
+      if (String(b.password || '').length < 8) return send(res, 400, { error: 'Password needs at least 8 characters.' });
+      if (await store.getJSON(userPath(email))) return send(res, 409, { error: 'Account exists. Log in instead.' });
+      const user = { id: id(), email, passHash: hashSecret(b.password), createdAt: Date.now() };
+      await store.putJSON(userPath(email), user);
+      return send(res, 200, { email }, { 'Set-Cookie': sessionCookie(user) });
+    }
+    if (route === 'auth/login' && method === 'POST') {
+      const b = await readBody(req);
+      const user = await store.getJSON(userPath(b.email || ''));
+      if (!user || !verifySecret(b.password || '', user.passHash)) return send(res, 401, { error: 'Email or password is wrong.' });
+      return send(res, 200, { email: user.email }, { 'Set-Cookie': sessionCookie(user) });
+    }
+    if (route === 'auth/logout' && method === 'POST')
+      return send(res, 200, { ok: true }, { 'Set-Cookie': 'session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax' });
+    if (route === 'auth/me') {
+      const u = currentUser(req);
+      return send(res, 200, { user: u ? { email: u.email, admin: u.email === ADMIN_EMAIL } : null });
+    }
+    if (route === 'auth/delete-account' && method === 'POST') {
+      const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
+      const b = await readBody(req);
+      if (b.confirm !== 'DELETE') return send(res, 400, { error: 'Type DELETE to confirm.' });
+      for (const p of await store.list('letters/')) {
+        const l = await store.getJSON(p);
+        if (l && l.ownerId === u.uid) await deleteLetter(l);
+      }
+      await store.del(userPath(u.email));
+      return send(res, 200, { ok: true }, { 'Set-Cookie': 'session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax' });
+    }
+
+    // ---------- creator letters ----------
+    if (route === 'letters' && method === 'GET') {
+      const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
+      const mine = [];
+      for (const p of await store.list('letters/')) {
+        const l = await store.getJSON(p);
+        if (l && l.ownerId === u.uid) mine.push(publicLetter(l));
+      }
+      mine.sort((a, b) => b.updatedAt - a.updatedAt);
+      return send(res, 200, { letters: mine });
+    }
+    if (route === 'letters' && method === 'POST') {
+      const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in to save or publish.' });
+      const b = await readBody(req);
+      const letter = sanitize({
+        id: id(), ownerId: u.uid, status: 'draft', photos: [], tokenHash: null, pinHash: null,
+        attempts: { count: 0, lockedUntil: 0 }, openedAt: null, createdAt: Date.now(), updatedAt: Date.now(),
+      }, b);
+      if (b.pin) { if (!/^\d{4}$/.test(b.pin)) return send(res, 400, { error: 'PIN must be 4 digits.' }); letter.pinHash = hashSecret(b.pin); }
+      await store.putJSON(letterPath(letter.id), letter);
+      return send(res, 200, { letter: publicLetter(letter) });
+    }
+    const lm = /^letters\/([\w-]+)$/.exec(route);
+    if (lm && method === 'PUT') {
+      const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
+      const b = await readBody(req);
+      const letter = sanitize(ctx.letter, b);
+      if (b.pin !== undefined) {
+        if (b.pin === '') letter.pinHash = null;
+        else if (/^\d{4}$/.test(b.pin)) letter.pinHash = hashSecret(b.pin);
+        else return send(res, 400, { error: 'PIN must be 4 digits.' });
+      }
+      // reorder / captions / notes for existing photos only
+      if (Array.isArray(b.photos)) {
+        const byId = Object.fromEntries(letter.photos.map(p => [p.id, p]));
+        letter.photos = b.photos.filter(p => byId[p.id]).slice(0, 5).map((p, i) =>
+          ({ ...byId[p.id], caption: String(p.caption || '').slice(0, 120), note: String(p.note || '').slice(0, 600), order: i }));
+      }
+      letter.updatedAt = Date.now();
+      await store.putJSON(letterPath(letter.id), letter);
+      return send(res, 200, { letter: publicLetter(letter) });
+    }
+    if (lm && method === 'DELETE') {
+      const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
+      await deleteLetter(ctx.letter);
+      return send(res, 200, { ok: true });
+    }
+    const pm = /^letters\/([\w-]+)\/publish$/.exec(route);
+    if (pm && method === 'POST') {
+      const ctx = await ownLetter(req, res, pm[1]); if (!ctx) return;
+      const l = ctx.letter;
+      if (!norm(l.recipient) || !String(l.body || '').trim()) return send(res, 400, { error: 'Add the recipient name and letter first.' });
+      const token = crypto.randomBytes(32).toString('base64url'); // 256-bit, unguessable
+      if (l.tokenHash) await store.del(`tokens/${l.tokenHash}.json`);
+      l.tokenHash = sha(token); l.status = l.openedAt ? 'opened' : 'ready'; l.updatedAt = Date.now();
+      l.attempts = { count: 0, lockedUntil: 0 };
+      await store.putJSON(`tokens/${l.tokenHash}.json`, { letterId: l.id });
+      await store.putJSON(letterPath(l.id), l);
+      return send(res, 200, { token, letter: publicLetter(l) });
+    }
+    const up = /^letters\/([\w-]+)\/photos$/.exec(route);
+    if (up && method === 'POST') {
+      const ctx = await ownLetter(req, res, up[1]); if (!ctx) return;
+      const l = ctx.letter;
+      if (l.photos.length >= 5) return send(res, 400, { error: 'Five photos maximum.' });
+      const b = await readBody(req);
+      const buf = Buffer.from(String(b.data || '').split(',').pop(), 'base64');
+      if (!buf.length || buf.length > MAX_PHOTO) return send(res, 400, { error: 'Photo must be under 5 MB.' });
+      const mime = sniff(buf);
+      if (!mime || !TYPES[mime]) return send(res, 400, { error: 'Only JPG, PNG, WebP or GIF photos.' });
+      const pid = id();
+      const pathname = `photos/${l.id}/${pid}.${TYPES[mime]}`;
+      await store.put(pathname, buf, mime);
+      l.photos.push({ id: pid, path: pathname, mime, caption: String(b.caption || '').slice(0, 120), note: String(b.note || '').slice(0, 600), order: l.photos.length });
+      l.updatedAt = Date.now();
+      await store.putJSON(letterPath(l.id), l);
+      return send(res, 200, { letter: publicLetter(l) });
+    }
+    const pd = /^letters\/([\w-]+)\/photos\/([\w-]+)$/.exec(route);
+    if (pd && method === 'DELETE') {
+      const ctx = await ownLetter(req, res, pd[1]); if (!ctx) return;
+      const l = ctx.letter; const photo = l.photos.find(p => p.id === pd[2]);
+      if (photo) await store.del(photo.path);
+      l.photos = l.photos.filter(p => p.id !== pd[2]);
+      await store.putJSON(letterPath(l.id), l);
+      return send(res, 200, { letter: publicLetter(l) });
+    }
+    if (route === 'photo-owner') { // owner preview of own photo
+      const ctx = await ownLetter(req, res, url.searchParams.get('letter') || ''); if (!ctx) return;
+      const photo = ctx.letter.photos.find(p => p.id === url.searchParams.get('photo'));
+      if (!photo) return send(res, 404, { error: 'Not found.' });
+      const buf = await store.get(photo.path);
+      res.writeHead(200, { 'Content-Type': photo.mime, 'Cache-Control': 'private, no-store' });
+      return res.end(buf);
+    }
+
+    // ---------- recipient ----------
+    const rm = /^open\/([\w-]+)$/.exec(route);
+    if (rm && method === 'GET') { // sealed envelope only, no content
+      const t = await store.getJSON(`tokens/${sha(rm[1])}.json`);
+      const l = t && await store.getJSON(letterPath(t.letterId));
+      if (!l || !l.tokenHash) return send(res, 404, { error: 'This letter link is not valid.' });
+      return send(res, 200, { sealed: true, hasPin: !!l.pinHash });
+    }
+    if (rm && method === 'POST') {
+      const t = await store.getJSON(`tokens/${sha(rm[1])}.json`);
+      const l = t && await store.getJSON(letterPath(t.letterId));
+      if (!l || !l.tokenHash) return send(res, 404, { error: 'This letter link is not valid.' });
+      if (l.attempts.lockedUntil > Date.now())
+        return send(res, 429, { error: 'Too many tries. Wait a few minutes and try again.' });
+      const b = await readBody(req);
+      const names = [l.recipient, ...(l.nicknames || [])].map(norm);
+      const nameOk = names.includes(norm(b.name));
+      const pinOk = !l.pinHash || verifySecret(String(b.pin || ''), l.pinHash);
+      if (!nameOk || !pinOk) {
+        l.attempts.count += 1;
+        if (l.attempts.count >= 5) { l.attempts.lockedUntil = Date.now() + 15 * 60e3; l.attempts.count = 0; }
+        await store.putJSON(letterPath(l.id), l);
+        return send(res, 403, { error: 'That name or PIN does not match this letter. Try again.' });
+      }
+      l.attempts = { count: 0, lockedUntil: 0 };
+      if (!l.openedAt) { l.openedAt = Date.now(); l.status = 'opened'; }
+      await store.putJSON(letterPath(l.id), l);
+      const exp = Date.now() + 60 * 60e3; // signed photo links expire in 1 hour
+      return send(res, 200, {
+        recipient: l.recipient, greeting: l.greeting, body: l.body, signature: l.signature,
+        photos: [...l.photos].sort((a, b) => a.order - b.order).map(p => ({
+          caption: p.caption, note: p.note,
+          url: `/api/photo?letter=${l.id}&photo=${p.id}&exp=${exp}&sig=${photoSig(l.id, p.id, exp)}`,
+        })),
+      });
+    }
+    if (route === 'photo') { // signed, expiring recipient photo link
+      const lid = url.searchParams.get('letter'), pid = url.searchParams.get('photo');
+      const exp = Number(url.searchParams.get('exp') || 0);
+      if (exp < Date.now() || url.searchParams.get('sig') !== photoSig(lid, pid, exp))
+        return send(res, 403, { error: 'This photo link has expired.' });
+      const l = await store.getJSON(letterPath(lid || ''));
+      const photo = l && l.photos.find(p => p.id === pid);
+      if (!photo) return send(res, 404, { error: 'Not found.' });
+      const buf = await store.get(photo.path);
+      res.writeHead(200, { 'Content-Type': photo.mime, 'Cache-Control': 'private, no-store' });
+      return res.end(buf);
+    }
+    const rep = /^open\/([\w-]+)\/report$/.exec(route);
+    if (rep && method === 'POST') {
+      const t = await store.getJSON(`tokens/${sha(rep[1])}.json`);
+      if (!t) return send(res, 404, { error: 'This letter link is not valid.' });
+      const b = await readBody(req);
+      const rid = id();
+      await store.putJSON(`reports/${rid}.json`, {
+        id: rid, letterId: t.letterId, reason: String(b.reason || 'Reported by recipient').slice(0, 1000), createdAt: Date.now(),
+      });
+      return send(res, 200, { ok: true });
+    }
+    if (route === 'admin/reports') {
+      const u = currentUser(req);
+      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
+      const reports = [];
+      for (const p of await store.list('reports/')) reports.push(await store.getJSON(p));
+      return send(res, 200, { reports: reports.sort((a, b) => b.createdAt - a.createdAt) });
+    }
+    return send(res, 404, { error: 'Not found.' });
+  } catch (e) {
+    return send(res, e.message === 'too-large' ? 413 : 500, { error: e.message === 'too-large' ? 'Upload too large.' : 'Something went wrong. Try again.' });
+  }
+};
+
+function sanitize(letter, b) {
+  if (b.recipient !== undefined) letter.recipient = String(b.recipient).slice(0, 80);
+  if (b.nicknames !== undefined) letter.nicknames = (Array.isArray(b.nicknames) ? b.nicknames : String(b.nicknames).split(','))
+    .map(s => String(s).trim().slice(0, 80)).filter(Boolean).slice(0, 10);
+  if (b.greeting !== undefined) letter.greeting = String(b.greeting).slice(0, 200);
+  if (b.body !== undefined) letter.body = String(b.body).slice(0, 20000);
+  if (b.signature !== undefined) letter.signature = String(b.signature).slice(0, 120);
+  return letter;
+}
+async function deleteLetter(l) {
+  for (const p of l.photos || []) await store.del(p.path);
+  if (l.tokenHash) await store.del(`tokens/${l.tokenHash}.json`);
+  await store.del(letterPath(l.id));
+}

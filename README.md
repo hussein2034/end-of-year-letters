@@ -1,0 +1,41 @@
+# End-of-Year Letters
+
+Free mobile-first web app for animated end-of-year letters. A sender writes a
+letter, adds up to five Polaroid photos with notes, and shares a personal link.
+The recipient enters their name (and PIN if set) and opens it like real mail:
+seal cracks, flap lifts, letter slides out (~2.5s; reduced motion respected).
+
+Design: Figma Stage 1 (approved) — https://www.figma.com/design/fGjIRI6OiVnN5NjHtMzoFX
+
+## Architecture
+- **Frontend:** static SPA (`index.html`, `styles.css`, `app.js`), hash routes
+  for landing / auth / dashboard / editor steps / privacy / admin / recipient.
+  Visitor drafts live in localStorage; an account is required to save/publish.
+- **API:** one Vercel serverless function (`api/app.js`). All authorization is
+  server-side: every letter/photo request checks ownership; recipient content
+  is sent only after the server verifies normalized name/nickname + PIN.
+- **Storage:** Vercel Blob **private** store (users, letters, token index,
+  reports, photos as private blobs). Passwords and PINs are scrypt-hashed.
+  Publish tokens are 256-bit random, stored only as SHA-256 hashes.
+  Recipient photo URLs are HMAC-signed and expire in 1 hour.
+  5 wrong unlock tries lock a letter for 15 minutes.
+- **Admin:** reports view restricted to `ADMIN_EMAIL`
+  (default husseinkuti2020@gmail.com) — sign up with that email to use it.
+- **Supabase:** `supabase/schema.sql` contains the equivalent Postgres schema
+  with RLS (own-rows-only) for migration to a dedicated Supabase project.
+
+## Env vars (Vercel)
+- `BLOB_READ_WRITE_TOKEN` — injected by the linked private Blob store.
+- `SESSION_SECRET` — long random string (session + photo-link signing).
+- `ADMIN_EMAIL` — optional override.
+
+## Tests
+`npm test` — 29 checks: two-user isolation (read/edit/delete/publish/upload/
+photo), sealed payload contains no content, wrong name/PIN, nickname unlock,
+signed/forged photo links, lockout, report + admin gate, deletion.
+
+## Limits
+- No email verification / password reset yet (add before public launch).
+- Letter listing scans private blobs — fine at small scale; move to the
+  Supabase schema when volume grows.
+- Photo upload is base64 JSON, 5 MB max, magic-byte type check.

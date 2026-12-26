@@ -1,0 +1,14 @@
+{
+  "name": "end-of-year-letters",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node tests/isolation.test.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
+}

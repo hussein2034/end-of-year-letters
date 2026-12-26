@@ -1,0 +1,31 @@
+PASS signup A+B
+PASS A creates letter, no pinHash leaked
+PASS A uploads photo
+PASS non-image upload rejected (magic bytes)
+PASS B list empty
+PASS B edit A letter -> 404
+PASS B delete A letter -> 404
+PASS B publish A letter -> 404
+PASS B upload to A letter -> 404
+PASS B read A photo -> 404
+PASS anon create -> 401
+PASS A letter intact after B attempts
+PASS publish token long
+PASS sealed payload has NO content
+PASS wrong PIN -> 403 no content
+PASS wrong name -> 403
+PASS nickname+case/space-insensitive unlock
+PASS signed photo url issued
+PASS signed photo fetch 200
+PASS forged photo sig -> 403
+PASS status opened
+PASS lockout after 5 fails -> 429 even correct
+PASS report accepted
+PASS non-admin reports -> 403
+PASS admin sees report
+PASS A deletes letter
+PASS link dead after delete
+PASS B deletes account
+PASS B cannot log in after delete
+
+29 passed, 0 failed
