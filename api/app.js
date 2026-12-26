@@ -414,7 +414,12 @@ module.exports = async (req, res) => {
     return send(res, 404, { error: 'Not found.' });
   } catch (e) {
     console.error('letters-api error', route, method, e && e.message);
-    return send(res, e.message === 'too-large' ? 413 : 500, { error: e.message === 'too-large' ? 'Upload too large.' : 'Something went wrong. Try again.' });
+    const msg = String(e && e.message || '');
+    const code = /Cannot find module/.test(msg) ? 'MODULE_MISSING'
+      : /blob|token|access|unauthorized|forbidden/i.test(msg) ? 'STORE_ACCESS'
+      : /fetch|network|ECONN|timeout/i.test(msg) ? 'STORE_NETWORK' : 'INTERNAL';
+    return send(res, e.message === 'too-large' ? 413 : 500,
+      { error: e.message === 'too-large' ? 'Upload too large.' : 'Something went wrong. Try again.', code });
   }
 };
 
