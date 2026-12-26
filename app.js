@@ -87,7 +87,7 @@ async function api(path, opts = {}) {
   return d;
 }
 const envelope = (label='',style='wax') => `<div class="env-wrap style-${style}"><div class="envelope env-${style}" id="env">
-  <div class="letter-in">${esc(label)}</div><div class="flap"></div><div class="seal">✦</div></div></div>`;
+  <div class="letter-in"></div><div class="flap"></div><div class="seal">✦</div></div>${label ? `<p class="env-caption">${esc(label)}</p>` : ''}</div>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function recipientShell() {
