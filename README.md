@@ -19,8 +19,13 @@ Design: Figma Stage 1 (approved) — https://www.figma.com/design/fGjIRI6OiVnN5N
   Publish tokens are 256-bit random, stored only as SHA-256 hashes.
   Recipient photo URLs are HMAC-signed and expire in 1 hour.
   5 wrong unlock tries lock a letter for 15 minutes.
-- **Admin:** stats + reports view (`#/admin`) restricted to `ADMIN_EMAIL`
-  (default husseinkuti2020@gmail.com) — sign up with that email to use it.
+- **Admin:** stats + accounts + reports view (`#/admin`) restricted to
+  `ADMIN_EMAIL` (default husseinkuti2020@gmail.com) — sign up with that email
+  to use it. Accounts list (`GET /api/admin/accounts`) shows display name
+  (optional at signup; older accounts show email prefix, labelled no name),
+  email, joined/last-active dates and letter counts (total/published/opened)
+  for support/abuse — never letter content, recipient, PIN or password.
+  Privacy page discloses this.
 - **Analytics:** Vercel Web Analytics script (`/_vercel/insights/script.js`,
   no cookies; enable in Vercel dashboard → Analytics) plus an own aggregate
   visit counter (`POST /api/visit`, one per browser session, stores only a

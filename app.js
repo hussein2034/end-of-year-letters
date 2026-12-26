@@ -43,7 +43,8 @@ function auth() {
   const draw = () => { app.innerHTML = `<div class="fade"><p class="eyebrow">Your letters</p>
     <h2>${mode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
     <p class="sub">Your draft comes with you. An account is only needed to save and publish.</p>
-    <div class="card"><label>Email</label><input id="email" type="email" autocomplete="email">
+    <div class="card">${mode === 'signup' ? '<label>Your name (optional)</label><input id="name" autocomplete="name" placeholder="e.g. Amara O.">' : ''}
+    <label>Email</label><input id="email" type="email" autocomplete="email">
     <label>Password</label><input id="pass" type="password" autocomplete="${mode==='signup'?'new-password':'current-password'}">
     <p class="err" id="err"></p>
     <button class="btn" id="go">${mode === 'signup' ? 'Sign up' : 'Log in'}</button>
@@ -51,7 +52,9 @@ function auth() {
       <a href="#" id="swap">${mode === 'signup' ? 'Log in' : 'Sign up'}</a> · <a href="#/privacy">Privacy</a></p></div></div>`;
     $('#swap').onclick = e => { e.preventDefault(); mode = mode === 'signup' ? 'login' : 'signup'; draw(); };
     $('#go').onclick = async () => {
-      try { me = { email: (await api('auth/' + mode, { method: 'POST', body: { email: $('#email').value, password: $('#pass').value } })).email };
+      try { const d = await api('auth/' + mode, { method: 'POST', body: { email: $('#email').value, password: $('#pass').value,
+          name: $('#name') ? $('#name').value : undefined } });
+        me = { email: d.email, name: d.name || null };
         location.hash = localStorage.getItem('draft') ? '#/write' : '#/dashboard';
       } catch (e) { $('#err').textContent = e.message; }
     };
@@ -74,7 +77,7 @@ async function dashboard() {
     : `<div class="card" style="text-align:center">${envelope('Nothing here yet')}
        <p class="sub">No letters yet. Your first one takes a few minutes.</p></div>`}
     <a class="btn" href="#/write">Write a letter</a>
-    ${me.admin ? '<p class="note"><a href="#/admin">Admin: stats &amp; reports</a></p>' : ''}
+    ${me.admin ? '<p class="note"><a href="#/admin">Admin: stats, accounts &amp; reports</a></p>' : ''}
     <p class="note"><a href="#/privacy">Privacy</a> · <a href="#" id="delacct">Delete account</a></p></div>`;
   document.querySelectorAll('.letter-card').forEach(c => c.onclick = () => location.hash = '#/edit/' + c.dataset.id);
   $('#out').onclick = async () => { await api('auth/logout', { method: 'POST' }); me = null; location.hash = '#/'; };
@@ -245,16 +248,21 @@ function privacy() {
      ['Name & PIN check','The recipient name and PIN are checked on the server before any letter content is sent. PINs are hashed, never stored in plain text, and repeated wrong tries lock the letter for a while.'],
      ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name (and PIN, if set).'],
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
+     ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any PIN or password.'],
      ['Analytics','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total — no IP address, device details, email or letter content is stored for analytics.'],
      ['Deletion','Delete a letter or your whole account any time — photos and links are removed with it.']]
     .map(([t,b])=>`<div class="card"><strong>${t}</strong><p class="sub" style="text-align:left">${b}</p></div>`).join('')}
   <a class="btn ghost" href="#/">Back</a></div>`;
 }
 
-/* admin stats + reports (aggregate counts only) */
+/* admin stats + accounts + reports (counts and account details only,
+   never letter content, recipient, PIN or password) */
 async function admin() {
   try {
-    const [{ stats }, { reports }] = await Promise.all([api('admin/stats'), api('admin/reports')]);
+    const [{ stats }, { accounts }, { reports }] = await Promise.all(
+      [api('admin/stats'), api('admin/accounts'), api('admin/reports')]);
+    const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined,
+      { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
     const card = (label, value) => `<div class="card" style="flex:1 1 40%;text-align:center">
       <strong style="font-size:28px">${value}</strong><p class="note">${label}</p></div>`;
     app.innerHTML = `<div class="fade"><p class="eyebrow">Admin</p><h2>Site stats</h2>
@@ -266,8 +274,16 @@ async function admin() {
       ${card('Reports', stats.reports)}</div>
       ${stats.visitsLast7Days.length ? `<div class="card"><strong>Visits by day</strong>
         ${stats.visitsLast7Days.map(d => `<p class="sub" style="text-align:left">${esc(d.day)} — ${d.count}</p>`).join('')}</div>` : ''}
-      <p class="note">Counts only — no emails, IPs or letter content.
-      Pageviews/referrers: Vercel dashboard → end-of-year-letters → Analytics.</p>
+      <p class="note">Pageviews/referrers: Vercel dashboard → end-of-year-letters → Analytics.</p>
+      <h2>Accounts (${accounts.length})</h2>
+      ${accounts.length ? accounts.map(a => `<div class="card">
+        <strong>${a.name ? esc(a.name) : esc(a.email.split('@')[0]) + ' <span class="note">(no name given)</span>'}</strong><br>
+        <span class="sub" style="text-align:left">${esc(a.email)}</span>
+        <p class="note">Joined ${fmtDate(a.joinedAt)} · Last active ${fmtDate(a.lastActiveAt)}<br>
+        ${a.letters} letter${a.letters === 1 ? '' : 's'} · ${a.published} published · ${a.opened} opened</p></div>`).join('')
+        : '<p class="sub">No accounts yet.</p>'}
+      <p class="note">Account names/emails are visible to the admin only, for support and abuse
+      prevention. Letter content, recipients and PINs are never shown here.</p>
       <h2>Reports</h2>${reports.length ? reports.map(r=>`<div class="card">
       <strong>${new Date(r.createdAt).toLocaleString()}</strong><p>${esc(r.reason)}</p>
       <p class="note">Letter ${esc(r.letterId)}</p></div>`).join('') : '<p class="sub">No reports. 🎉</p>'}

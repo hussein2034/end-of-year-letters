@@ -25,7 +25,7 @@ function verifySecret(secret, stored) {
   return crypto.timingSafeEqual(calc, Buffer.from(hash, 'hex'));
 }
 function sessionCookie(user) {
-  const payload = Buffer.from(JSON.stringify({ uid: user.id, email: user.email, exp: Date.now() + 30 * 864e5 })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ uid: user.id, email: user.email, name: user.displayName || null, exp: Date.now() + 30 * 864e5 })).toString('base64url');
   return `session=${payload}.${hmac(payload)}; HttpOnly; Path=/; Max-Age=${30 * 86400}; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
 }
 function currentUser(req) {
@@ -82,21 +82,25 @@ module.exports = async (req, res) => {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { error: 'Enter a valid email.' });
       if (String(b.password || '').length < 8) return send(res, 400, { error: 'Password needs at least 8 characters.' });
       if (await store.getJSON(userPath(email))) return send(res, 409, { error: 'Account exists. Log in instead.' });
-      const user = { id: id(), email, passHash: hashSecret(b.password), createdAt: Date.now() };
+      const displayName = String(b.displayName || b.name || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null;
+      const now = Date.now();
+      const user = { id: id(), email, displayName, passHash: hashSecret(b.password), createdAt: now, lastActiveAt: now };
       await store.putJSON(userPath(email), user);
-      return send(res, 200, { email }, { 'Set-Cookie': sessionCookie(user) });
+      return send(res, 200, { email, name: displayName }, { 'Set-Cookie': sessionCookie(user) });
     }
     if (route === 'auth/login' && method === 'POST') {
       const b = await readBody(req);
       const user = await store.getJSON(userPath(b.email || ''));
       if (!user || !verifySecret(b.password || '', user.passHash)) return send(res, 401, { error: 'Email or password is wrong.' });
-      return send(res, 200, { email: user.email }, { 'Set-Cookie': sessionCookie(user) });
+      user.lastActiveAt = Date.now();
+      await store.putJSON(userPath(user.email), user);
+      return send(res, 200, { email: user.email, name: user.displayName || null }, { 'Set-Cookie': sessionCookie(user) });
     }
     if (route === 'auth/logout' && method === 'POST')
       return send(res, 200, { ok: true }, { 'Set-Cookie': 'session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax' });
     if (route === 'auth/me') {
       const u = currentUser(req);
-      return send(res, 200, { user: u ? { email: u.email, admin: u.email === ADMIN_EMAIL } : null });
+      return send(res, 200, { user: u ? { email: u.email, name: u.name || null, admin: u.email === ADMIN_EMAIL } : null });
     }
     if (route === 'auth/delete-account' && method === 'POST') {
       const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
@@ -300,6 +304,34 @@ module.exports = async (req, res) => {
         visits, visitsToday: byDay[today] || 0, visitsLast7Days: last7,
         users, letters, draft, published, opened, photos, reports,
       } });
+    }
+    if (route === 'admin/accounts') {
+      // Admin-only account list for support/abuse: name/email/joined/activity
+      // and letter COUNTS only — never letter content, recipient, PIN or hashes.
+      const u = currentUser(req);
+      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
+      const counts = {};
+      for (const p of await store.list('letters/')) {
+        const l = await store.getJSON(p); if (!l || !l.ownerId) continue;
+        const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
+        c.letters++;
+        if (l.tokenHash) c.published++;
+        if (l.openedAt) c.opened++;
+      }
+      const accounts = [];
+      for (const p of await store.list('users/')) {
+        const a = await store.getJSON(p); if (!a || !a.email) continue;
+        const c = counts[a.id] || { letters: 0, published: 0, opened: 0 };
+        accounts.push({
+          name: a.displayName || null,
+          email: a.email,
+          joinedAt: a.createdAt || null,
+          lastActiveAt: a.lastActiveAt || null,
+          letters: c.letters, published: c.published, opened: c.opened,
+        });
+      }
+      accounts.sort((x, y) => (y.joinedAt || 0) - (x.joinedAt || 0));
+      return send(res, 200, { accounts });
     }
     if (route === 'admin/reports') {
       const u = currentUser(req);
