@@ -136,7 +136,8 @@ module.exports = async (req, res) => {
     if (route === 'auth/login' && method === 'POST') {
       const b = await readBody(req);
       const user = await store.getJSON(userPath(b.email || ''));
-      if (!user || !verifySecret(b.password || '', user.passHash)) return send(res, 401, { error: 'Email or password is wrong.' });
+      if (!user) return send(res, 401, { error: 'Email or password is wrong.', code: process.env.LEGACY_POPUPS === '0' ? undefined : 'OLD_ACCOUNT_OR_WRONG' });
+      if (!verifySecret(b.password || '', user.passHash)) return send(res, 401, { error: 'Email or password is wrong.' });
       user.lastActiveAt = Date.now();
       await store.putJSON(userPath(user.email), user);
       return send(res, 200, { email: user.email, name: user.displayName || null }, { 'Set-Cookie': sessionCookie(user) });

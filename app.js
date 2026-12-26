@@ -36,6 +36,34 @@ function hideMaintenancePopup() {
   document.body.classList.remove('maintenance-open');
   app.removeAttribute('aria-hidden');
 }
+function showLegacyPopup({eyebrow,title,body,primary,secondary,note,onPrimary,onSecondary}) {
+  if (document.querySelector('.maintenance-overlay')) return;
+  document.body.classList.add('maintenance-open');
+  const overlay=document.createElement('div'); overlay.className='maintenance-overlay';
+  overlay.innerHTML=`<div class="maintenance-modal old-account-modal" role="dialog" aria-modal="true" aria-labelledby="legacy-title" aria-describedby="legacy-body">
+    <div class="maintenance-seal" aria-hidden="true">✦</div><p class="eyebrow">${esc(eyebrow)}</p>
+    <h2 id="legacy-title">${esc(title)}</h2><p class="sub" id="legacy-body">${esc(body)}</p>
+    <button class="btn" id="legacy-primary" type="button">${esc(primary)}</button>
+    <button class="btn ghost" id="legacy-secondary" type="button" style="margin-top:10px">${esc(secondary)}</button>
+    <p class="note">${esc(note)}</p></div>`;
+  document.body.appendChild(overlay); app.setAttribute('aria-hidden','true');
+  const close=()=>hideMaintenancePopup();
+  overlay.querySelector('#legacy-primary').onclick=()=>{close();onPrimary&&onPrimary();};
+  overlay.querySelector('#legacy-secondary').onclick=()=>{close();onSecondary&&onSecondary();};
+  overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+  overlay.querySelector('#legacy-primary').focus();
+}
+function showOldAccountPopup(email,onCreate) {
+  showLegacyPopup({eyebrow:'End-of-year letters',title:"We're truly sorry — please create a new account",
+    body:"Accounts created before our storage upgrade can't sign in yet. This move is a step toward a safer, better app for you — your old letters are safe, never public, and we're working to restore them. Create a new account with the same email to keep writing today.",
+    primary:'Create new account',secondary:'Try again',note:'When restoration completes, old letters return to this email.',onPrimary:()=>onCreate(email)});
+}
+function showOldLinkPopup(retry) {
+  showLegacyPopup({eyebrow:'A letter for you',title:"We're truly sorry — this link no longer works",
+    body:"This letter was sent before our storage upgrade, and its link can't open right now. Your letter is safe and was never shown to the public. Please ask the sender to create and send you another letter — it takes a minute, and the new link will open beautifully.",
+    primary:'Write your own letter',secondary:'Try again',note:'If the sender resends, use the newest link.',
+    onPrimary:()=>{location.hash='#/write';},onSecondary:retry});
+}
 async function api(path, opts = {}) {
   const { retry, ...fetchOpts } = opts;
   let r;
@@ -52,10 +80,8 @@ async function api(path, opts = {}) {
   if (!r.ok) {
     const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status;
     // Storage/API failure is maintenance — never a missing letter.
-    if (isUnavailable(e)) showMaintenancePopup(retry || (() => location.reload()),
-      e.code === 'OLD_LETTER_UNAVAILABLE'
-        ? 'This letter is temporarily unavailable while we restore older letters. Your letters are safe — please try again soon.'
-        : undefined);
+    if (isUnavailable(e) && e.code !== 'OLD_LETTER_UNAVAILABLE')
+      showMaintenancePopup(retry || (() => location.reload()));
     throw e;
   }
   return d;
@@ -137,12 +163,12 @@ function landing() {
 
 /* C2 auth */
 function auth() {
-  let mode = 'signup';
+  let mode = 'signup', prefillEmail = '';
   const draw = () => { app.innerHTML = `<div class="fade"><p class="eyebrow">Your letters</p>
     <h2>${mode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
     <p class="sub">Your draft comes with you. An account is only needed to save and publish.</p>
     <div class="card">${mode === 'signup' ? '<label>Your name (optional)</label><input id="name" autocomplete="name" placeholder="e.g. Amara O.">' : ''}
-    <label>Email</label><input id="email" type="email" autocomplete="email">
+    <label>Email</label><input id="email" type="email" autocomplete="email" value="${esc(prefillEmail)}">
     <label>Password</label><input id="pass" type="password" autocomplete="${mode==='signup'?'new-password':'current-password'}">
     <p class="err" id="err"></p>
     <button class="btn" id="go">${mode === 'signup' ? 'Sign up' : 'Log in'}</button>
@@ -154,7 +180,12 @@ function auth() {
           name: $('#name') ? $('#name').value : undefined } });
         me = { email: d.email, name: d.name || null };
         location.hash = localStorage.getItem('draft') ? '#/write' : '#/dashboard';
-      } catch (e) { $('#err').textContent = e.message; }
+      } catch (e) {
+        if (mode === 'login' && e.code === 'OLD_ACCOUNT_OR_WRONG') {
+          const email = $('#email').value;
+          showOldAccountPopup(email, em => { mode = 'signup'; prefillEmail = em; draw(); $('#pass')?.focus(); });
+        } else $('#err').textContent = e.message;
+      }
     };
   }; draw();
 }
@@ -517,7 +548,8 @@ async function recipient(token) {
   let meta;
   try { meta = await api('open/' + encodeURIComponent(token), { retry: () => recipient(token) }); }
   catch(e) {
-    if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token), e.code === 'OLD_LETTER_UNAVAILABLE' ? 'This letter is temporarily unavailable while we restore older letters. Your letters are safe — please try again soon.' : undefined); return; }
+    if (e.code === 'OLD_LETTER_UNAVAILABLE') { showOldLinkPopup(() => recipient(token)); return; }
+    if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token)); return; }
     // Only a healthy lookup that truly has no such token reaches not-found.
     app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
     <h2>We could not find this letter</h2><p class="sub">${esc(e.message)}</p>
@@ -543,7 +575,8 @@ async function recipient(token) {
       setTimeout(() => showLetter(token, data), reduced ? 60 : 2500); // R3: crack → flap → letter out
     } catch(e) {
       $('#open').disabled = false;
-      if (isUnavailable(e)) { showMaintenancePopup(attemptOpen, e.code === 'OLD_LETTER_UNAVAILABLE' ? 'This letter is temporarily unavailable while we restore older letters. Your letters are safe — please try again soon.' : undefined); return; }
+      if (e.code === 'OLD_LETTER_UNAVAILABLE') { showOldLinkPopup(attemptOpen); return; }
+      if (isUnavailable(e)) { showMaintenancePopup(attemptOpen); return; }
       // R2 shake + friendly retry (wrong name/PIN, lockout, true not-found)
       const env = $('#env'); env.classList.remove('shake'); void env.offsetWidth; env.classList.add('shake');
       $('#err').textContent = e.message;
