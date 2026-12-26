@@ -1,0 +1,32 @@
+process.env.LETTERS_DATA_DIR=require('fs').mkdtempSync(require('os').tmpdir()+'/letters-upd-');
+process.env.SESSION_SECRET='test-secret'; delete process.env.BLOB_READ_WRITE_TOKEN;
+const http=require('http'),handler=require('../api/app');
+const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://x');req.url='/api/app?path='+encodeURIComponent(u.pathname.replace(/^\/api\//,''))+(u.search?'&'+u.search.slice(1):'');handler(req,res);});
+let base,pass=0,fail=0;const check=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);c?pass++:fail++;};
+async function call(m,p,{cookie,body}={}){const r=await fetch(base+p,{method:m,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:body?JSON.stringify(body):undefined});return{status:r.status,json:await r.json().catch(()=>({})),cookie:(r.headers.get('set-cookie')||'').split(';')[0]};}
+(async()=>{await new Promise(r=>server.listen(0,r));base=`http://127.0.0.1:${server.address().port}`;
+const A=await call('POST','/api/auth/signup',{body:{email:'a@x.dev',password:'password-a1',name:'Hussein'}});
+const B=await call('POST','/api/auth/signup',{body:{email:'b@x.dev',password:'password-b1'}});
+const c=await call('POST','/api/letters',{cookie:A.cookie,body:{recipient:'Amara',greeting:'Dear Amara,',body:'Hello',signature:'H',openingStyle:'scroll',replyEnabled:true,senderName:'Hussein'}});
+check('opening style saved',c.json.letter.openingStyle==='scroll');
+const pub=await call('POST',`/api/letters/${c.json.letter.id}/publish`,{cookie:A.cookie});const tok=pub.json.token;
+const sealed=await call('GET',`/api/open/${tok}`);check('sealed style no content',sealed.json.openingStyle==='scroll'&&!JSON.stringify(sealed.json).includes('Hello'));
+check('reply wrong name 403',(await call('POST',`/api/open/${tok}/reply`,{body:{name:'Stranger',body:'hi'}})).status===403);
+check('reply ok',(await call('POST',`/api/open/${tok}/reply`,{body:{name:'Amara',greeting:'Dear Hussein,',body:'Thank you!',signature:'Amara'}})).status===200);
+const inbox=await call('GET','/api/inbox',{cookie:A.cookie});
+check('inbox thread+notification',inbox.json.threads[0].replies.length===1&&inbox.json.notifications.some(n=>n.type==='reply'));
+check('B inbox empty',(await call('GET','/api/inbox',{cookie:B.cookie})).json.threads.length===0);
+// business quota
+const cust=n=>Array.from({length:n},(_,i)=>({name:'Cust'+i}));
+check('batch 11 rejected whole',(await call('POST','/api/business/send',{cookie:A.cookie,body:{templateId:'thank-you',businessName:'Iconic Kreation',customers:cust(11)}})).status===402);
+const send=await call('POST','/api/business/send',{cookie:A.cookie,body:{templateId:'thank-you',businessName:'Iconic Kreation',brandColor:'#123456',openingStyle:'modern',customers:[{name:'Amara O'},{name:'Tunde'}]}});
+check('business send 2 links',send.status===200&&send.json.sent.length===2&&send.json.quota.used===2&&send.json.quota.remaining===8);
+const bsealed=await call('GET',`/api/open/${send.json.sent[0].token}`);
+check('business sealed branding/style',bsealed.json.business.name==='Iconic Kreation'&&bsealed.json.openingStyle==='modern');
+const bopen=await call('POST',`/api/open/${send.json.sent[0].token}`,{body:{name:'Amara O'}});
+check('merge fields',bopen.json.body.includes('Iconic Kreation')&&bopen.json.greeting.includes('Amara'));
+check('over remaining rejected',(await call('POST','/api/business/send',{cookie:A.cookie,body:{businessName:'X',customers:cust(9)}})).status===402);
+const dash=await call('GET','/api/business/dashboard',{cookie:A.cookie});
+check('dashboard quota/stats',dash.json.quota.used===2&&dash.json.stats.sent===2&&dash.json.stats.opened===1);
+check('old account code',(await call('POST','/api/auth/login',{body:{email:'old@x.dev',password:'whatever1'}})).json.code==='OLD_ACCOUNT_OR_WRONG');
+console.log(`\n${pass} passed, ${fail} failed`);server.close();process.exit(fail?1:0);})();

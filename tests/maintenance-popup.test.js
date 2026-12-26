@@ -86,7 +86,7 @@ async function call(m, path, { cookie, body } = {}) {
   const apiSrc = fs.readFileSync(__dirname + '/../api/app.js', 'utf8');
   check('old-letter fallback 503 popup code, on-demand migration',
     /OLD_LETTER_UNAVAILABLE/.test(apiSrc) && /migratePaths/.test(apiSrc) &&
-    /temporarily unavailable while we restore older letters/.test(app));
+    /this link no longer works/.test(app));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   server.close(); process.exit(fail ? 1 : 0);

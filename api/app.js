@@ -330,7 +330,7 @@ module.exports = async (req, res) => {
       if (found.unavailable) return oldUnavailable(res);
       const l = found.letter;
       if (!l) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
-      return send(res, 200, { sealed: true, hasPin: !!l.pinHash });
+      return send(res, 200, { sealed: true, hasPin: !!l.pinHash, openingStyle: l.openingStyle||'wax', replyEnabled: l.replyEnabled!==false, business: l.business||null });
     }
     if (rm && method === 'POST') {
       const found = await findLetterByToken(sha(rm[1]));
@@ -354,7 +354,7 @@ module.exports = async (req, res) => {
       await store.putJSON(letterPath(l.id), l);
       const exp = Date.now() + 60 * 60e3; // signed photo links expire in 1 hour
       return send(res, 200, {
-        recipient: l.recipient, greeting: l.greeting, body: l.body, signature: l.signature,
+        recipient: l.recipient, greeting: l.greeting, body: l.body, signature: l.signature, openingStyle: l.openingStyle||'wax', replyEnabled: l.replyEnabled!==false, business: l.business||null, senderName: l.senderName||null,
         photos: [...l.photos].sort((a, b) => a.order - b.order).map(p => ({
           caption: p.caption, note: p.note,
           url: `/api/photo?letter=${l.id}&photo=${p.id}&exp=${exp}&sig=${photoSig(l.id, p.id, exp)}`,
@@ -385,6 +385,108 @@ module.exports = async (req, res) => {
         id: rid, letterId: t.letterId, reason: String(b.reason || 'Reported by recipient').slice(0, 1000), createdAt: Date.now(),
       });
       return send(res, 200, { ok: true });
+    }
+
+    // ---------- reply inbox / notifications ----------
+    const replyPost = /^open\/([\w-]+)\/reply$/.exec(route);
+    if (replyPost && method === 'POST') {
+      const found = await findLetterByToken(sha(replyPost[1]));
+      if (found.unavailable) return oldUnavailable(res);
+      const l = found.letter;
+      if (!l) return send(res, 404, { error: 'This letter link was not found.', code: 'LETTER_NOT_FOUND' });
+      if (l.replyEnabled === false) return send(res, 403, { error: 'Replies are closed for this letter.' });
+      const b = await readBody(req);
+      const names=[l.recipient,...(l.nicknames||[])].map(norm);
+      if (!names.includes(norm(b.name)) || (l.pinHash && !verifySecret(String(b.pin||''), l.pinHash)))
+        return send(res, 403, { error: 'That name or PIN does not match this letter.' });
+      if (!String(b.body||'').trim()) return send(res,400,{error:'Write your reply first.'});
+      const rid=id();
+      const reply={id:rid,letterId:l.id,ownerId:l.ownerId,fromName:String(b.name).slice(0,80),
+        greeting:String(b.greeting||'').slice(0,200),body:String(b.body).slice(0,20000),
+        signature:String(b.signature||'').slice(0,120),createdAt:Date.now(),readAt:null};
+      await store.putJSON(`replies/${l.id}/${rid}.json`, reply);
+      return send(res,200,{ok:true,reply:{id:rid,createdAt:reply.createdAt}});
+    }
+    if (route==='inbox' && method==='GET') {
+      const u=currentUser(req); if(!u) return send(res,401,{error:'Log in first.'});
+      const letters=(await Promise.all((await store.list('letters/')).map(p=>store.getJSON(p))))
+        .filter(l=>l&&l.ownerId===u.uid);
+      const threads=await Promise.all(letters.map(async l=>{
+        const replies=(await Promise.all((await store.list(`replies/${l.id}/`)).map(p=>store.getJSON(p))))
+          .filter(Boolean).sort((a,b)=>a.createdAt-b.createdAt);
+        return {letter:publicLetter(l),replies};
+      }));
+      threads.sort((a,b)=>Math.max(b.letter.updatedAt,...b.replies.map(r=>r.createdAt),0)-Math.max(a.letter.updatedAt,...a.replies.map(r=>r.createdAt),0));
+      const notifications=[];
+      for(const t of threads){
+        if(t.letter.openedAt) notifications.push({type:'opened',at:t.letter.openedAt,letterId:t.letter.id,text:`${t.letter.recipient} opened your letter`});
+        for(const r of t.replies) notifications.push({type:'reply',at:r.createdAt,letterId:t.letter.id,text:`${r.fromName} replied to your letter`});
+      }
+      notifications.sort((a,b)=>b.at-a.at);
+      return send(res,200,{threads,notifications});
+    }
+    // ---------- business templates (template once, small customer rows) ----------
+    const TEMPLATES=[
+      {id:'thank-you',name:'Thank you customer',greeting:'Dear {{first_name}},',body:'Thank you for choosing {{business}}. Your support means the world to us, and we do not take it for granted.',signature:'With gratitude, {{business}}'},
+      {id:'year-end',name:'End-of-year appreciation',greeting:'Dear {{first_name}},',body:'As the year closes, thank you for being part of our story at {{business}}. We look forward to serving you even better next year.',signature:'Warm wishes, {{business}}'},
+      {id:'loyalty',name:'Loyalty',greeting:'Dear {{first_name}},',body:'You have stood with {{business}}, and we notice. Thank you for your loyalty — this letter is our small way of saying it.',signature:'Thank you, {{business}}'},
+      {id:'welcome',name:'New customer welcome',greeting:'Welcome, {{first_name}},',body:'Welcome to {{business}}. We are glad you are here and we will do our best to make every visit worth it.',signature:'Welcome aboard, {{business}}'},
+      {id:'make-good',name:'Apology / make-good',greeting:'Dear {{first_name}},',body:'We are sorry we fell short. Thank you for giving {{business}} the chance to make it right.',signature:'Sincerely, {{business}}'},
+      {id:'birthday',name:'Birthday treat',greeting:'Happy birthday, {{first_name}}!',body:'Everyone at {{business}} wishes you a wonderful year ahead. Thank you for celebrating with us.',signature:'With best wishes, {{business}}'}];
+    const monthKey=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit'}).format(new Date());
+    const resetsAt=()=>{const d=new Date();return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)).toISOString();};
+    async function quota(u){const m=monthKey();const rec=await store.getJSON(`business-usage/${u.uid}/${m}.json`);const used=rec?.count||0;return{used,limit:10,remaining:Math.max(0,10-used),resetsAt:resetsAt(),month:m};}
+    if(route==='business/templates') return send(res,200,{templates:TEMPLATES});
+    if(route==='business/dashboard'&&method==='GET'){
+      const u=currentUser(req); if(!u) return send(res,401,{error:'Log in first.'});
+      const [q,campaigns,letters]=await Promise.all([quota(u),
+        Promise.all((await store.list('business-campaigns/')).map(p=>store.getJSON(p))),
+        Promise.all((await store.list('letters/')).map(p=>store.getJSON(p)))]);
+      const mine=campaigns.filter(c=>c&&c.ownerId===u.uid).sort((a,b)=>b.createdAt-a.createdAt);
+      const bl=letters.filter(l=>l&&l.ownerId===u.uid&&l.business);
+      let replied=0; await Promise.all(bl.map(async l=>{replied+=(await store.list(`replies/${l.id}/`)).length;}));
+      return send(res,200,{quota:q,campaigns:mine,stats:{sent:bl.length,opened:bl.filter(l=>l.openedAt).length,replied}});
+    }
+    if(route==='business/send'&&method==='POST'){
+      const u=currentUser(req); if(!u) return send(res,401,{error:'Log in first.'});
+      const b=await readBody(req);
+      const tpl=TEMPLATES.find(t=>t.id===b.templateId)||TEMPLATES[0];
+      const businessName=String(b.businessName||'').trim().slice(0,80);
+      if(!businessName) return send(res,400,{error:'Add your business name.'});
+      let customers=Array.isArray(b.customers)?b.customers:[];
+      if(typeof b.customersText==='string') customers=b.customersText.split(/\n|;/).map(x=>{const[name,email]=x.split(',').map(s=>(s||'').trim());return{name,email};});
+      customers=customers.map(c=>({name:String(c.name||'').trim().slice(0,80),email:String(c.email||'').trim().slice(0,120)}))
+        .filter(c=>c.name).filter((c,i,a)=>a.findIndex(x=>norm(x.name)===norm(c.name)&&(x.email||'')===(c.email||''))===i).slice(0,100);
+      if(!customers.length) return send(res,400,{error:'Add at least one customer.'});
+      const q=await quota(u);
+      if(customers.length>q.remaining) return send(res,402,{error:`Only ${q.remaining} free sends left this month (${q.used}/10 used). Pick ${q.remaining} customer${q.remaining===1?'':'s'} or upgrade.`,code:'BUSINESS_QUOTA',quota:q});
+      const brandColor=/^#[0-9a-f]{6}$/i.test(b.brandColor||'')?b.brandColor:'#6d1220';
+      const offer=String(b.offer||'').slice(0,200);
+      const template={id:tpl.id,name:tpl.name,greeting:String(b.greeting||tpl.greeting).slice(0,200),
+        body:String(b.body||tpl.body).slice(0,5000),signature:String(b.signature||tpl.signature).slice(0,120)};
+      const cid=id(); const campaign={id:cid,ownerId:u.uid,businessName,brandColor,offer,template,
+        customerCount:customers.length,createdAt:Date.now()};
+      // reserve quota first (server-side), roll back on failure
+      const usagePath=`business-usage/${u.uid}/${q.month}.json`;
+      await store.putJSON(usagePath,{month:q.month,count:q.used+customers.length,updatedAt:Date.now()});
+      try{
+        await store.putJSON(`business-campaigns/${cid}.json`,campaign);
+        const merge=(txt,c)=>txt.replaceAll('{{first_name}}',c.name.split(' ')[0]).replaceAll('{{business}}',businessName).replaceAll('{{offer}}',offer);
+        const sent=[];
+        for(const c of customers){
+          const token=crypto.randomBytes(32).toString('base64url');
+          const letter={id:id(),ownerId:u.uid,status:'ready',photos:[],recipient:c.name,nicknames:[],
+            greeting:merge(template.greeting,c),body:merge(template.body,c)+(offer?`\n\n${offer}`:''),
+            signature:merge(template.signature,c),openingStyle:['wax','trifold','scroll','modern'].includes(b.openingStyle)?b.openingStyle:'wax',
+            replyEnabled:true,senderName:businessName,business:{campaignId:cid,name:businessName,brandColor,templateId:tpl.id},
+            tokenHash:sha(token),tokenHashes:[sha(token)],pinHash:null,attempts:{count:0,lockedUntil:0},
+            openedAt:null,createdAt:Date.now(),updatedAt:Date.now()};
+          await store.putJSON(`tokens/${letter.tokenHash}.json`,{letterId:letter.id});
+          await store.putJSON(letterPath(letter.id),letter);
+          sent.push({name:c.name,email:c.email||null,letterId:letter.id,token});
+        }
+        return send(res,200,{campaign,quota:await quota(u),sent});
+      }catch(e){ await store.putJSON(usagePath,{month:q.month,count:q.used,updatedAt:Date.now()}); throw e; }
     }
     // ---------- analytics counter (aggregate only, no personal data) ----------
     if (route === 'visit' && method === 'POST') {
@@ -497,6 +599,9 @@ function sanitize(letter, b) {
   if (b.greeting !== undefined) letter.greeting = String(b.greeting).slice(0, 200);
   if (b.body !== undefined) letter.body = String(b.body).slice(0, 20000);
   if (b.signature !== undefined) letter.signature = String(b.signature).slice(0, 120);
+  if (b.openingStyle !== undefined) letter.openingStyle = ['wax','trifold','scroll','modern'].includes(b.openingStyle) ? b.openingStyle : 'wax';
+  if (b.replyEnabled !== undefined) letter.replyEnabled = b.replyEnabled !== false;
+  if (b.senderName !== undefined) letter.senderName = String(b.senderName).slice(0,80);
   return letter;
 }
 async function deleteLetter(l) {
