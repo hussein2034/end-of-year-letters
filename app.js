@@ -74,7 +74,7 @@ async function dashboard() {
     : `<div class="card" style="text-align:center">${envelope('Nothing here yet')}
        <p class="sub">No letters yet. Your first one takes a few minutes.</p></div>`}
     <a class="btn" href="#/write">Write a letter</a>
-    ${me.admin ? '<p class="note"><a href="#/admin">Admin: reports</a></p>' : ''}
+    ${me.admin ? '<p class="note"><a href="#/admin">Admin: stats &amp; reports</a></p>' : ''}
     <p class="note"><a href="#/privacy">Privacy</a> · <a href="#" id="delacct">Delete account</a></p></div>`;
   document.querySelectorAll('.letter-card').forEach(c => c.onclick = () => location.hash = '#/edit/' + c.dataset.id);
   $('#out').onclick = async () => { await api('auth/logout', { method: 'POST' }); me = null; location.hash = '#/'; };
@@ -245,18 +245,33 @@ function privacy() {
      ['Name & PIN check','The recipient name and PIN are checked on the server before any letter content is sent. PINs are hashed, never stored in plain text, and repeated wrong tries lock the letter for a while.'],
      ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name (and PIN, if set).'],
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
+     ['Analytics','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total — no IP address, device details, email or letter content is stored for analytics.'],
      ['Deletion','Delete a letter or your whole account any time — photos and links are removed with it.']]
     .map(([t,b])=>`<div class="card"><strong>${t}</strong><p class="sub" style="text-align:left">${b}</p></div>`).join('')}
   <a class="btn ghost" href="#/">Back</a></div>`;
 }
 
-/* admin reports */
+/* admin stats + reports (aggregate counts only) */
 async function admin() {
-  try { const { reports } = await api('admin/reports');
-    app.innerHTML = `<h2>Reports</h2>${reports.length ? reports.map(r=>`<div class="card">
+  try {
+    const [{ stats }, { reports }] = await Promise.all([api('admin/stats'), api('admin/reports')]);
+    const card = (label, value) => `<div class="card" style="flex:1 1 40%;text-align:center">
+      <strong style="font-size:28px">${value}</strong><p class="note">${label}</p></div>`;
+    app.innerHTML = `<div class="fade"><p class="eyebrow">Admin</p><h2>Site stats</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+      ${card('Visits (total)', stats.visits)}${card('Visits today', stats.visitsToday)}
+      ${card('Accounts', stats.users)}${card('Letters', stats.letters)}
+      ${card('Drafts', stats.draft)}${card('Published, unopened', stats.published)}
+      ${card('Opened', stats.opened)}${card('Photos', stats.photos)}
+      ${card('Reports', stats.reports)}</div>
+      ${stats.visitsLast7Days.length ? `<div class="card"><strong>Visits by day</strong>
+        ${stats.visitsLast7Days.map(d => `<p class="sub" style="text-align:left">${esc(d.day)} — ${d.count}</p>`).join('')}</div>` : ''}
+      <p class="note">Counts only — no emails, IPs or letter content.
+      Pageviews/referrers: Vercel dashboard → end-of-year-letters → Analytics.</p>
+      <h2>Reports</h2>${reports.length ? reports.map(r=>`<div class="card">
       <strong>${new Date(r.createdAt).toLocaleString()}</strong><p>${esc(r.reason)}</p>
       <p class="note">Letter ${esc(r.letterId)}</p></div>`).join('') : '<p class="sub">No reports. 🎉</p>'}
-      <a class="btn ghost" href="#/dashboard">Back</a>`;
+      <a class="btn ghost" href="#/dashboard">Back</a></div>`;
   } catch(e) { app.innerHTML = `<p class="err">${esc(e.message)}</p><a class="btn ghost" href="#/">Home</a>`; }
 }
 

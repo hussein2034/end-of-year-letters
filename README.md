@@ -19,8 +19,13 @@ Design: Figma Stage 1 (approved) — https://www.figma.com/design/fGjIRI6OiVnN5N
   Publish tokens are 256-bit random, stored only as SHA-256 hashes.
   Recipient photo URLs are HMAC-signed and expire in 1 hour.
   5 wrong unlock tries lock a letter for 15 minutes.
-- **Admin:** reports view restricted to `ADMIN_EMAIL`
+- **Admin:** stats + reports view (`#/admin`) restricted to `ADMIN_EMAIL`
   (default husseinkuti2020@gmail.com) — sign up with that email to use it.
+- **Analytics:** Vercel Web Analytics script (`/_vercel/insights/script.js`,
+  no cookies; enable in Vercel dashboard → Analytics) plus an own aggregate
+  visit counter (`POST /api/visit`, one per browser session, stores only a
+  daily total in `stats/visits/` — no IP/UA/email). Admin stats
+  (`GET /api/admin/stats`) aggregate visits/users/letters/reports counts only.
 - **Supabase:** `supabase/schema.sql` contains the equivalent Postgres schema
   with RLS (own-rows-only) for migration to a dedicated Supabase project.
 

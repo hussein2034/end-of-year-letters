@@ -265,6 +265,42 @@ module.exports = async (req, res) => {
       });
       return send(res, 200, { ok: true });
     }
+    // ---------- analytics counter (aggregate only, no personal data) ----------
+    if (route === 'visit' && method === 'POST') {
+      // Counts one visit per browser session (client dedupes). Stores only a
+      // per-day total — no IP, user-agent, email or identifier is saved.
+      const ua = String(req.headers['user-agent'] || '');
+      if (/bot|crawl|spider|preview|headless|lighthouse/i.test(ua)) return send(res, 200, { ok: true, counted: false });
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
+      const p = `stats/visits/${day}.json`;
+      const cur = await store.getJSON(p);
+      await store.putJSON(p, { day, count: (cur && cur.count || 0) + 1 });
+      return send(res, 200, { ok: true, counted: true });
+    }
+    if (route === 'admin/stats') {
+      const u = currentUser(req);
+      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
+      const byDay = {};
+      let visits = 0;
+      for (const p of await store.list('stats/visits/')) {
+        const s = await store.getJSON(p);
+        if (s && s.day) { byDay[s.day] = s.count || 0; visits += s.count || 0; }
+      }
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
+      const last7 = Object.entries(byDay).sort().slice(-7).map(([day, count]) => ({ day, count }));
+      const users = (await store.list('users/')).length;
+      const reports = (await store.list('reports/')).length;
+      let letters = 0, draft = 0, published = 0, opened = 0, photos = 0;
+      for (const p of await store.list('letters/')) {
+        const l = await store.getJSON(p); if (!l) continue;
+        letters++; photos += (l.photos || []).length;
+        if (l.openedAt) opened++; else if (l.tokenHash) published++; else draft++;
+      }
+      return send(res, 200, { stats: {
+        visits, visitsToday: byDay[today] || 0, visitsLast7Days: last7,
+        users, letters, draft, published, opened, photos, reports,
+      } });
+    }
     if (route === 'admin/reports') {
       const u = currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
