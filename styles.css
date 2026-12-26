@@ -67,3 +67,11 @@ a{color:var(--burgundy)} .topbar{display:flex;justify-content:space-between;alig
 select{width:100%;padding:15px 16px;border:1.5px solid var(--line);border-radius:14px;background:#fffdf7;font:16px Inter;color:var(--ink);margin:6px 0 14px}
 .ai-card{border-color:#d9bd8a;background:linear-gradient(160deg,#fffaf0,#fbf0d8)}
 .btn:disabled{opacity:.6;cursor:wait}
+
+/* maintenance popup: blocks creator + recipient until storage/API is back */
+body.maintenance-open{overflow:hidden}
+.maintenance-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,33,24,.52);backdrop-filter:blur(5px);animation:fade .3s ease-out}
+.maintenance-modal{width:min(440px,100%);background:var(--paper);border:1px solid var(--line);border-radius:26px;padding:34px 28px 26px;box-shadow:0 30px 80px rgba(43,33,24,.35);text-align:center;animation:maintenance-pop .35s cubic-bezier(.16,1,.3,1)}
+.maintenance-seal{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9c2438,var(--burgundy) 65%);color:#f6d9a8;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 10px 24px rgba(80,10,20,.4)}
+.maintenance-modal .btn{margin-top:18px}
+@keyframes maintenance-pop{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}

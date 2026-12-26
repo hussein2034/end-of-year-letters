@@ -419,11 +419,16 @@ module.exports = async (req, res) => {
   } catch (e) {
     console.error('letters-api error', route, method, e && e.message);
     const msg = String(e && e.message || '');
+    // Storage/API failure must never look like a missing letter: it is
+    // maintenance (503), and the frontend shows the maintenance popup.
+    // LETTER_NOT_FOUND is only sent above after a healthy lookup misses.
+    const storageDown = /supabase|blob|store|storage|fetch failed|network|ECONN|ETIMEDOUT|timeout|unauthorized|forbidden|quota|limits-exceeded|suspended/i.test(msg);
     const code = /Cannot find module/.test(msg) ? 'MODULE_MISSING'
-      : /blob|token|access|unauthorized|forbidden/i.test(msg) ? 'STORE_ACCESS'
-      : /fetch|network|ECONN|timeout/i.test(msg) ? 'STORE_NETWORK' : 'INTERNAL';
-    return send(res, e.message === 'too-large' ? 413 : 500,
-      { error: e.message === 'too-large' ? 'Upload too large.' : 'Something went wrong. Try again.', code });
+      : storageDown ? 'STORAGE_UNAVAILABLE' : 'INTERNAL';
+    if (e.message === 'too-large') return send(res, 413, { error: 'Upload too large.', code: 'TOO_LARGE' });
+    return send(res, storageDown ? 503 : 500,
+      { error: storageDown ? 'Under maintenance — back soon. Your letters are safe.'
+                           : 'Something went wrong. Try again.', code });
   }
 };
 

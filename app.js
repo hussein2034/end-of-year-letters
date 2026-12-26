@@ -2,26 +2,101 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me = null;
+const isUnavailable = e => !!e && (e.status === 0 || e.status >= 500 ||
+  ['maintenance', 'STORAGE_UNAVAILABLE', 'STORE_ACCESS', 'STORE_NETWORK', 'NETWORK'].includes(e.code));
+let maintenanceRetry = () => location.reload();
+function showMaintenancePopup(retry) {
+  if (retry) maintenanceRetry = retry;
+  if (document.querySelector('.maintenance-overlay')) return;
+  document.body.classList.add('maintenance-open');
+  const overlay = document.createElement('div');
+  overlay.className = 'maintenance-overlay';
+  overlay.innerHTML = `<div class="maintenance-modal" role="dialog" aria-modal="true"
+      aria-labelledby="maintenance-title" aria-describedby="maintenance-body">
+    <div class="maintenance-seal" aria-hidden="true">✦</div>
+    <p class="eyebrow">End-of-year letters</p>
+    <h2 id="maintenance-title">Under maintenance</h2>
+    <p class="sub" id="maintenance-body">Back soon — your letters are safe.
+    We're fixing things so every personal link opens properly.</p>
+    <button class="btn" id="maintenance-retry" type="button">Try again</button>
+    <p class="note">Please check back shortly.</p></div>`;
+  document.body.appendChild(overlay);
+  app.setAttribute('aria-hidden', 'true');
+  const btn = overlay.querySelector('#maintenance-retry');
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'Checking…';
+    hideMaintenancePopup();
+    try { await maintenanceRetry(); }
+    catch (e) { if (!isUnavailable(e)) showMaintenancePopup(maintenanceRetry); }
+  };
+  btn.focus();
+}
+function hideMaintenancePopup() {
+  document.querySelector('.maintenance-overlay')?.remove();
+  document.body.classList.remove('maintenance-open');
+  app.removeAttribute('aria-hidden');
+}
 async function api(path, opts = {}) {
-  const r = await fetch('/api/' + path, { headers: { 'Content-Type': 'application/json' }, ...opts,
-    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const { retry, ...fetchOpts } = opts;
+  let r;
+  try {
+    r = await fetch('/api/' + path, { headers: { 'Content-Type': 'application/json' }, ...fetchOpts,
+      body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined });
+  } catch (cause) {
+    const e = new Error('Under maintenance — back soon. Your letters are safe.');
+    e.code = 'NETWORK'; e.status = 0; e.cause = cause;
+    showMaintenancePopup(retry || (() => location.reload()));
+    throw e;
+  }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status; throw e; }
+  if (!r.ok) {
+    const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status;
+    // Storage/API failure is maintenance — never a missing letter.
+    if (isUnavailable(e)) showMaintenancePopup(retry || (() => location.reload()));
+    throw e;
+  }
   return d;
 }
 const envelope = (label='') => `<div class="env-wrap"><div class="envelope" id="env">
   <div class="letter-in">${esc(label)}</div><div class="flap"></div><div class="seal">✦</div></div></div>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+function recipientShell() {
+  app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
+    <h1>Something arrived in the post.</h1>
+    <p class="sub">Enter your name to break the seal.</p>
+    ${envelope('Sealed')}
+    <label>Your name</label><input id="rname" autocomplete="name" placeholder="Your name" disabled>
+    <p class="err" id="err"></p>
+    <button class="btn" id="open" disabled>Open my letter</button>
+    <p class="note">Private · only opened with your name.</p></div>`;
+}
+function isRecipientRoute() {
+  const q = new URLSearchParams(location.search);
+  return /^\/l\//.test(location.pathname) || !!(q.get('l') || q.get('letter')) ||
+    /^#\/?l\//.test(location.hash);
+}
+function maintenanceBackground() {
+  // Keep the real screen behind the popup: sealed envelope for recipients,
+  // landing for creators. The overlay blocks every control underneath.
+  if (isRecipientRoute()) recipientShell(); else landing();
+}
 async function boot() {
-  const st = await api('status').catch(() => null);
-  if (st && st.maintenance) {
-    app.innerHTML = `<div class="fade"><p class="eyebrow">End-of-year letters</p>
-    <h1>Under maintenance</h1><p class="sub">Back soon — your letters are safe.
-    We're fixing storage so every personal link opens properly.</p>
-    ${envelope('Sealed, safe, and waiting')}<p class="note">Please check back shortly.</p></div>`;
+  const preview = new URLSearchParams(location.search).get('maintenance_preview') === '1';
+  let st = null;
+  try { st = await api('status', { retry: boot }); }
+  catch (e) {
+    if (isUnavailable(e)) { maintenanceBackground(); showMaintenancePopup(boot); return; }
+  }
+  if (preview || (st && st.maintenance)) {
+    maintenanceBackground();
+    showMaintenancePopup(preview ? () => {
+      const u = new URL(location.href); u.searchParams.delete('maintenance_preview');
+      location.href = u.toString();
+    } : boot);
     return;
   }
+  hideMaintenancePopup();
   me = (await api('auth/me').catch(() => ({user:null}))).user; route();
 }
 addEventListener('hashchange', route);
@@ -354,8 +429,12 @@ async function editor(letterId) {
               `Uploading photo ${done + 1} of ${picked.length} — ${Math.round(ev.loaded / ev.total * 100)}%`; } };
           xhr.onload = () => { let d = {}; try { d = JSON.parse(xhr.responseText || '{}'); } catch (err) {}
             if (xhr.status === 200) { letter = d.letter; resolve(); }
-            else reject(new Error(d.error || 'Upload failed. Try again.')); };
-          xhr.onerror = () => reject(new Error('Upload failed — connection dropped. Check your network and retry; your letter is saved.'));
+            else { const e = new Error(d.error || 'Upload failed. Try again.');
+              e.status = xhr.status; e.code = d.code;
+              if (isUnavailable(e)) showMaintenancePopup(() => location.reload());
+              reject(e); } };
+          xhr.onerror = () => { const e = new Error('Under maintenance — back soon. Your letters are safe.');
+            e.status = 0; e.code = 'NETWORK'; showMaintenancePopup(() => location.reload()); reject(e); };
           xhr.ontimeout = () => reject(new Error('Upload timed out. Retry on a stronger connection.'));
           xhr.timeout = 120000;
           xhr.send(JSON.stringify({ data }));
@@ -431,10 +510,13 @@ async function recipient(token) {
       Ask the sender to copy the full link and send it again — do not type it by hand.</p>
       <a class="btn" href="#/write">Write your own letter</a></div>`; return;
   }
-  app.innerHTML = '<p class="sub">Checking the post…</p>';
+  recipientShell(); // sealed envelope behind any maintenance popup
   let meta;
-  try { meta = await api('open/' + encodeURIComponent(token)); }
-  catch(e) { app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
+  try { meta = await api('open/' + encodeURIComponent(token), { retry: () => recipient(token) }); }
+  catch(e) {
+    if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token)); return; }
+    // Only a healthy lookup that truly has no such token reaches not-found.
+    app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
     <h2>We could not find this letter</h2><p class="sub">${esc(e.message)}</p>
     <p class="note">If the sender just shared it, ask them to resend the complete link from the Publish screen.</p>
     <button class="btn ghost" onclick="location.reload()">Try again</button>
@@ -448,17 +530,23 @@ async function recipient(token) {
     <p class="err" id="err"></p>
     <button class="btn" id="open">Open my letter</button>
     <p class="note">Private · only opened with your name${meta.hasPin?' and PIN':''}.</p></div>`;
-  $('#open').onclick = async () => {
+  const attemptOpen = async () => {
+    const name = $('#rname').value, pin = $('#rpin') ? $('#rpin').value : '';
+    $('#open').disabled = true;
     try {
       const data = await api('open/' + encodeURIComponent(token), { method:'POST',
-        body: { name: $('#rname').value, pin: $('#rpin') ? $('#rpin').value : '' } });
+        body: { name, pin }, retry: attemptOpen });
       const env = $('#env'); env.parentElement.classList.add('opening');
       setTimeout(() => showLetter(token, data), reduced ? 60 : 2500); // R3: crack → flap → letter out
-    } catch(e) { // R2 shake + friendly retry
+    } catch(e) {
+      $('#open').disabled = false;
+      if (isUnavailable(e)) { showMaintenancePopup(attemptOpen); return; }
+      // R2 shake + friendly retry (wrong name/PIN, lockout, true not-found)
       const env = $('#env'); env.classList.remove('shake'); void env.offsetWidth; env.classList.add('shake');
       $('#err').textContent = e.message;
     }
   };
+  $('#open').onclick = attemptOpen;
 }
 function showLetter(token, d) { // R4
   app.innerHTML = `<div class="fade"><p class="eyebrow">For ${esc(d.recipient)} · December 2026</p>
