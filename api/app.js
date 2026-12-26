@@ -81,6 +81,10 @@ module.exports = async (req, res) => {
   const route = (url.searchParams.get('path') || url.pathname.replace(/^\/api\//, '')).replace(/^\//, '');
   const method = req.method;
   try {
+    if (route === 'status' || route === 'health')
+      return send(res, 200, { ok: true, maintenance: process.env.MAINTENANCE_MODE === '1' });
+    if (process.env.MAINTENANCE_MODE === '1')
+      return send(res, 503, { error: 'Under maintenance — back soon. Your letters are safe.', code: 'maintenance' });
     // ---------- auth ----------
     if (route === 'auth/signup' && method === 'POST') {
       const b = await readBody(req);

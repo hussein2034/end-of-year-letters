@@ -13,7 +13,17 @@ const envelope = (label='') => `<div class="env-wrap"><div class="envelope" id="
   <div class="letter-in">${esc(label)}</div><div class="flap"></div><div class="seal">✦</div></div></div>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-async function boot() { me = (await api('auth/me').catch(() => ({user:null}))).user; route(); }
+async function boot() {
+  const st = await api('status').catch(() => null);
+  if (st && st.maintenance) {
+    app.innerHTML = `<div class="fade"><p class="eyebrow">End-of-year letters</p>
+    <h1>Under maintenance</h1><p class="sub">Back soon — your letters are safe.
+    We're fixing storage so every personal link opens properly.</p>
+    ${envelope('Sealed, safe, and waiting')}<p class="note">Please check back shortly.</p></div>`;
+    return;
+  }
+  me = (await api('auth/me').catch(() => ({user:null}))).user; route();
+}
 addEventListener('hashchange', route);
 const cleanToken = raw => {
   let t = String(raw || '');
