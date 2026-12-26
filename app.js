@@ -97,6 +97,12 @@ async function editor(letterId) {
   const steps = ['Recipient', 'Write', 'Photos', 'Preview', 'Publish'];
   let saveTimer;
   const collect = () => {
+    if (letter.photos) letter.photos.forEach(ph => {
+      const cap = document.querySelector(`[data-cap="${ph.id}"]`);
+      const note = document.querySelector(`[data-note="${ph.id}"]`);
+      if (cap) ph.caption = cap.value;
+      if (note) ph.note = note.value;
+    });
     if ($('#recipient')) letter.recipient = $('#recipient').value;
     if ($('#nicknames')) letter.nicknames = $('#nicknames').value.split(',').map(s=>s.trim()).filter(Boolean);
     if ($('#greeting')) letter.greeting = $('#greeting').value;
@@ -134,23 +140,24 @@ async function editor(letterId) {
       <label>Your letter</label><textarea id="body" rows="12" placeholder="Some years leave quietly…">${esc(letter.body)}</textarea>
       <label>Signature</label><input id="signature" value="${esc(letter.signature)}" placeholder="With all my love, — H.">
       <p class="note" id="words"></p></div>`;
-    if (step === 2) bodyHtml = `<h2>Photos &amp; notes</h2><p class="sub">Up to five Polaroids. Tap order with ↑ ↓.</p>
+    if (step === 2) bodyHtml = `<h2>Photos &amp; notes</h2><p class="sub"><strong>Photos are optional.</strong> Add 0 to 5 Polaroids — you can continue with none, one, or any number up to five.</p>
       <div id="photos">${(letter.photos||[]).map((p,i)=>`<div class="photo-row">
         <img class="thumb" src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt="">
         <div style="flex:1"><input data-cap="${p.id}" value="${esc(p.caption)}" placeholder="Caption">
         <input data-note="${p.id}" value="${esc(p.note)}" placeholder="Note on the back"></div>
         <button class="icon-btn" data-up="${i}">↑</button><button class="icon-btn" data-down="${i}">↓</button>
         <button class="icon-btn" data-del="${p.id}">×</button></div>`).join('')}</div>
-      ${!me ? '<p class="note">Sign up to add photos — your words are saved on this device.</p>' :
+      ${!me ? '<p class="note">Photos are optional. Sign up to add photos — or continue without any; your words are saved on this device.</p>' :
         (letter.photos||[]).length < 5 ? `<div class="card" style="text-align:center">
-        <label class="btn ghost" for="file">Add a photo (${(letter.photos||[]).length} of 5)</label>
+        <label class="btn ghost" for="file">Add a photo — optional (${(letter.photos||[]).length} of 5)</label>
         <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
         <p class="note">JPG, PNG, WebP or GIF · under 5 MB</p>
         <div class="bar" id="barwrap" hidden><i id="bar"></i></div><p class="err" id="perr"></p></div>` : '<p class="note">Five photos added — that is the full board.</p>'}`;
     if (step === 3) bodyHtml = `<h2>Preview as recipient</h2>${envelope('For ' + (letter.recipient||'…'))}
       <div class="paper"><div class="greet">${esc(letter.greeting)}</div>\n${esc(letter.body)}\n<div class="sig">${esc(letter.signature)}</div></div>
-      <div class="board">${(letter.photos||[]).map(p=>`<figure class="polaroid">
-        <img src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt=""><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>`;
+      ${(letter.photos||[]).length ? `<div class="board">${(letter.photos||[]).map(p=>`<figure class="polaroid">
+        <img src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt=""><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>`
+        : '<p class="note">No photos added — that is fine. You can still publish this letter.</p>'}`;
     if (step === 4) bodyHtml = `<h2>Publish &amp; share</h2><div class="card" style="text-align:center">
       ${envelope('Sealed and ready')}
       <p class="sub">One private, unguessable link. Only ${esc(letter.recipient||'they')} can open it${letter.hasPin?' with the PIN':''}.</p>
@@ -159,20 +166,24 @@ async function editor(letterId) {
       <p class="note">Share the PIN separately, never in the same message as the link.</p></div>
       ${letter.id ? '<button class="btn danger" id="delletter">Delete this letter</button>' : ''}`;
     app.innerHTML = `<div class="fade">${head}${bodyHtml}
-      <div class="row" style="margin-top:16px">
+      <div class="row editor-nav">
       ${step>0?'<button class="btn ghost" id="back">← Back</button>':''}
-      ${step<4?`<button class="btn" id="next">${!me && step===3 ? 'Sign up to publish' : 'Continue →'}</button>`:''}
+      ${step<4?`<button class="btn" id="next">${!me && step===3 ? 'Sign up to publish'
+        : step===2 ? ((letter.photos||[]).length === 0 ? 'Skip photos — continue →'
+          : `Continue with ${(letter.photos||[]).length} photo${(letter.photos||[]).length===1?'':'s'} →`)
+        : 'Continue →'}</button>`:''}
       </div><p class="note"><a href="#/${me?'dashboard':''}">${me?'My letters':'Home'}</a></p></div>`;
     app.querySelectorAll('input,textarea').forEach(el => el.oninput = autosave);
     if ($('#words')) { const w=()=>$('#words').textContent = ($('#body').value.trim().split(/\s+/).filter(Boolean).length)+' words'; $('#body').addEventListener('input',w); w(); }
-    if ($('#back')) $('#back').onclick = async () => { await save(false).catch(()=>{}); step--; draw(); };
+    if ($('#back')) $('#back').onclick = async () => { clearTimeout(saveTimer); await save(false).catch(()=>{}); step--; draw(); };
     if ($('#next')) $('#next').onclick = async () => {
       collect();
       if (step===0 && !letter.recipient.trim()) return alert('Add their name first.');
       if (step===1 && !letter.body.trim()) return alert('Write a little of the letter first.');
       if (!me && step===3) { localStorage.setItem('draft', JSON.stringify(letter)); return location.hash='#/auth'; }
+      clearTimeout(saveTimer);
       try { await save(false); } catch(e) { return alert(e.message); }
-      step++; draw();
+      step++; draw(); scrollTo(0,0);
     };
     if ($('#file')) $('#file').onchange = upload;
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {

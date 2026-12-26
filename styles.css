@@ -61,3 +61,5 @@ label{font-weight:600;font-size:14px}
 .bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--burgundy);transition:width .3s}
 a{color:var(--burgundy)} .topbar{display:flex;justify-content:space-between;align-items:center}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.editor-nav{position:sticky;bottom:12px;margin-top:16px;padding:10px;background:rgba(255,250,240,.94);border:1px solid var(--line);border-radius:999px;box-shadow:0 14px 34px rgba(90,60,20,.18);backdrop-filter:blur(8px);z-index:20}
