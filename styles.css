@@ -226,3 +226,19 @@ label{font-size:13px}
 .style-hint{margin:10px 0 0}
 @media(max-width:380px){.style-preview{height:270px}.style-frame{height:262px}.style-opt strong{font-size:13.5px}}
 @media(prefers-reduced-motion:reduce){.style-preview .f1,.style-preview .f2{opacity:0!important}.style-preview .f3{opacity:1!important}}
+
+/* ===== scroll-drag fix: lock horizontal pan, keep vertical scroll ===== */
+html{width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none;-webkit-text-size-adjust:100%}
+body{width:100%;max-width:100%;min-height:100dvh;overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none;touch-action:pan-y pinch-zoom;position:relative}
+#app{width:100%;max-width:min(430px,100%);min-width:0;overflow-x:hidden;overflow-x:clip}
+img,video,canvas,svg{max-width:100%}
+.card,.hero-card,.menu-card,.prompt-card,.paper,.style-picker,.style-preview,.maintenance-modal,.guide-card,.guide-wrap{max-width:100%;min-width:0}
+.row>*,.hero-card>*,.letter-card>*,.row-card>*,.notif-card>*,.profile-card>*,.special-row>*,.stat-row>*{min-width:0}
+.board,.tpl-grid,.style-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.polaroid,.tpl,.style-opt{min-width:0}
+.paper,.card,.sub,.note,.lc-main,.reply-card{overflow-wrap:anywhere}
+input,textarea,select{max-width:100%;min-width:0}
+.bottom-nav{left:0;right:0;width:auto;max-width:100dvw;transform:translateZ(0);touch-action:manipulation}
+.bottom-nav a{min-width:0}
+.editor-nav{max-width:100%}
+.maintenance-overlay,.guide-overlay{max-width:100dvw;overflow-x:hidden;overflow-x:clip;overscroll-behavior:contain}
