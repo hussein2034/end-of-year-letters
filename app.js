@@ -3,9 +3,9 @@ const app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me = null;
 const isUnavailable = e => !!e && (e.status === 0 || e.status >= 500 ||
-  ['maintenance', 'STORAGE_UNAVAILABLE', 'STORE_ACCESS', 'STORE_NETWORK', 'NETWORK'].includes(e.code));
+  ['maintenance', 'OLD_LETTER_UNAVAILABLE', 'STORAGE_UNAVAILABLE', 'STORE_ACCESS', 'STORE_NETWORK', 'NETWORK'].includes(e.code));
 let maintenanceRetry = () => location.reload();
-function showMaintenancePopup(retry) {
+function showMaintenancePopup(retry, detail) {
   if (retry) maintenanceRetry = retry;
   if (document.querySelector('.maintenance-overlay')) return;
   document.body.classList.add('maintenance-open');
@@ -16,8 +16,8 @@ function showMaintenancePopup(retry) {
     <div class="maintenance-seal" aria-hidden="true">✦</div>
     <p class="eyebrow">End-of-year letters</p>
     <h2 id="maintenance-title">Under maintenance</h2>
-    <p class="sub" id="maintenance-body">Back soon — your letters are safe.
-    We're fixing things so every personal link opens properly.</p>
+    <p class="sub" id="maintenance-body">${esc(detail ||
+      "Back soon — your letters are safe. We're fixing things so every personal link opens properly.")}</p>
     <button class="btn" id="maintenance-retry" type="button">Try again</button>
     <p class="note">Please check back shortly.</p></div>`;
   document.body.appendChild(overlay);
@@ -52,7 +52,10 @@ async function api(path, opts = {}) {
   if (!r.ok) {
     const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status;
     // Storage/API failure is maintenance — never a missing letter.
-    if (isUnavailable(e)) showMaintenancePopup(retry || (() => location.reload()));
+    if (isUnavailable(e)) showMaintenancePopup(retry || (() => location.reload()),
+      e.code === 'OLD_LETTER_UNAVAILABLE'
+        ? 'This letter is temporarily unavailable while we restore older letters. Your letters are safe — please try again soon.'
+        : undefined);
     throw e;
   }
   return d;
@@ -514,7 +517,7 @@ async function recipient(token) {
   let meta;
   try { meta = await api('open/' + encodeURIComponent(token), { retry: () => recipient(token) }); }
   catch(e) {
-    if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token)); return; }
+    if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token), e.code === 'OLD_LETTER_UNAVAILABLE' ? 'This letter is temporarily unavailable while we restore older letters. Your letters are safe — please try again soon.' : undefined); return; }
     // Only a healthy lookup that truly has no such token reaches not-found.
     app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
     <h2>We could not find this letter</h2><p class="sub">${esc(e.message)}</p>
@@ -540,7 +543,7 @@ async function recipient(token) {
       setTimeout(() => showLetter(token, data), reduced ? 60 : 2500); // R3: crack → flap → letter out
     } catch(e) {
       $('#open').disabled = false;
-      if (isUnavailable(e)) { showMaintenancePopup(attemptOpen); return; }
+      if (isUnavailable(e)) { showMaintenancePopup(attemptOpen, e.code === 'OLD_LETTER_UNAVAILABLE' ? 'This letter is temporarily unavailable while we restore older letters. Your letters are safe — please try again soon.' : undefined); return; }
       // R2 shake + friendly retry (wrong name/PIN, lockout, true not-found)
       const env = $('#env'); env.classList.remove('shake'); void env.offsetWidth; env.classList.add('shake');
       $('#err').textContent = e.message;

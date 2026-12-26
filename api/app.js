@@ -2,6 +2,7 @@
 // Recipient initial payload contains NO letter content.
 const crypto = require('crypto');
 const store = require('../lib/store');
+const blobMigrate = require('../lib/blob-migrate');
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'husseinkuti2020@gmail.com').toLowerCase();
 const SECRET = () => process.env.SESSION_SECRET || 'dev-only-secret-change-me';
@@ -75,6 +76,40 @@ function sniff(buf) {
   return null;
 }
 function photoSig(letterId, photoId, exp) { return hmac(`photo:${letterId}:${photoId}:${exp}`); }
+
+// Recipient lookup with legacy-Blob fallback. A token missing from the new
+// store may be an older letter still in the suspended Blob store: try to
+// migrate it on demand (token + letter + photos, hashes preserved). If Blob
+// is unreachable we cannot prove the letter does not exist, so callers must
+// answer 503 temporarily-unavailable (maintenance popup), never not-found.
+async function findLetterByToken(tokenHash) {
+  const t = await store.getJSON(`tokens/${tokenHash}.json`);
+  if (t) {
+    const l = await store.getJSON(letterPath(t.letterId));
+    if (l && tokenHashes(l).includes(tokenHash)) return { letter: l };
+    return { unavailable: true }; // token without letter = storage inconsistency
+  }
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return { letter: null };
+  let oldToken;
+  try {
+    const got = await blobMigrate.getBlob(`tokens/${tokenHash}.json`);
+    if (!got) return { letter: null }; // healthy Blob lookup: truly no such link
+    oldToken = JSON.parse(got.body.toString('utf8'));
+    const letterGot = await blobMigrate.getBlob(letterPath(oldToken.letterId));
+    if (!letterGot) return { unavailable: true };
+    const letter = JSON.parse(letterGot.body.toString('utf8'));
+    const paths = [`tokens/${tokenHash}.json`, letterPath(letter.id),
+      ...(letter.photos || []).map(p => p.path)];
+    await blobMigrate.migratePaths(store, paths);
+    return { letter };
+  } catch (e) {
+    console.error('legacy blob lookup failed', e && e.message);
+    return { unavailable: true, legacyError: String(e && e.message || e).slice(0, 300) };
+  }
+}
+const oldUnavailable = res => send(res, 503, {
+  error: 'Under maintenance — this letter is temporarily unavailable while we restore older letters. Your letters are safe.',
+  code: 'OLD_LETTER_UNAVAILABLE' });
 
 module.exports = async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -288,15 +323,17 @@ module.exports = async (req, res) => {
     // ---------- recipient ----------
     const rm = /^open\/([\w-]+)$/.exec(route);
     if (rm && method === 'GET') { // sealed envelope only, no content
-      const t = await store.getJSON(`tokens/${sha(rm[1])}.json`);
-      const l = t && await store.getJSON(letterPath(t.letterId));
-      if (!l || !tokenHashes(l).includes(sha(rm[1]))) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
+      const found = await findLetterByToken(sha(rm[1]));
+      if (found.unavailable) return oldUnavailable(res);
+      const l = found.letter;
+      if (!l) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
       return send(res, 200, { sealed: true, hasPin: !!l.pinHash });
     }
     if (rm && method === 'POST') {
-      const t = await store.getJSON(`tokens/${sha(rm[1])}.json`);
-      const l = t && await store.getJSON(letterPath(t.letterId));
-      if (!l || !tokenHashes(l).includes(sha(rm[1]))) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
+      const found = await findLetterByToken(sha(rm[1]));
+      if (found.unavailable) return oldUnavailable(res);
+      const l = found.letter;
+      if (!l) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
       if (l.attempts.lockedUntil > Date.now())
         return send(res, 429, { error: 'Too many tries. Wait a few minutes and try again.' });
       const b = await readBody(req);
@@ -335,8 +372,10 @@ module.exports = async (req, res) => {
     }
     const rep = /^open\/([\w-]+)\/report$/.exec(route);
     if (rep && method === 'POST') {
-      const t = await store.getJSON(`tokens/${sha(rep[1])}.json`);
-      if (!t) return send(res, 404, { error: 'This letter link was not found.', code: 'LETTER_NOT_FOUND' });
+      const found = await findLetterByToken(sha(rep[1]));
+      if (found.unavailable) return oldUnavailable(res);
+      if (!found.letter) return send(res, 404, { error: 'This letter link was not found.', code: 'LETTER_NOT_FOUND' });
+      const t = { letterId: found.letter.id };
       const b = await readBody(req);
       const rid = id();
       await store.putJSON(`reports/${rid}.json`, {
@@ -355,6 +394,27 @@ module.exports = async (req, res) => {
       const cur = await store.getJSON(p);
       await store.putJSON(p, { day, count: (cur && cur.count || 0) + 1 });
       return send(res, 200, { ok: true, counted: true });
+    }
+    if (route === 'admin/migrate-blob' && method === 'POST') {
+      // Legacy Blob -> Supabase migration. Admin session, or one-time
+      // MIGRATION_SECRET header (set in Vercel env, removed after use).
+      // Blob token never leaves the server; response is counts only.
+      const u = currentUser(req);
+      const given = String(req.headers['x-migration-secret'] || '');
+      const expected = process.env.MIGRATION_SECRET || '';
+      const secretOk = expected && given.length === expected.length &&
+        crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+      if ((!u || u.email !== ADMIN_EMAIL) && !secretOk)
+        return send(res, 403, { error: 'Admin only.' });
+      const b = await readBody(req).catch(() => ({}));
+      try {
+        const summary = await blobMigrate.migrateAll(store, { dryRun: b.dryRun !== false });
+        return send(res, 200, { ok: true, summary });
+      } catch (e) {
+        console.error('blob migration failed', e && e.message);
+        return send(res, 503, { error: 'Legacy Blob storage is unavailable.',
+          code: 'BLOB_UNAVAILABLE', detail: String(e && e.message || e).slice(0, 500) });
+      }
     }
     if (route === 'admin/stats') {
       const u = currentUser(req);

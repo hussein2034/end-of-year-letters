@@ -81,6 +81,13 @@ async function call(m, path, { cookie, body } = {}) {
   check('maintenance_preview test flag', /maintenance_preview/.test(app));
   check('popup overlay styles block screen', /\.maintenance-overlay\{position:fixed;inset:0;z-index:1000/.test(css));
 
+  check('migrate-blob unauthorized 403',
+    (await call('POST', '/api/admin/migrate-blob', { body: { dryRun: true } })).status === 403);
+  const apiSrc = fs.readFileSync(__dirname + '/../api/app.js', 'utf8');
+  check('old-letter fallback 503 popup code, on-demand migration',
+    /OLD_LETTER_UNAVAILABLE/.test(apiSrc) && /migratePaths/.test(apiSrc) &&
+    /temporarily unavailable while we restore older letters/.test(app));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   server.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
