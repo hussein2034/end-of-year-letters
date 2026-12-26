@@ -62,3 +62,21 @@ signed/forged photo links, lockout, report + admin gate, deletion.
 - Photo upload: client compresses to max 1600px WebP q0.8 (JPEG fallback) (HEIC converted
   in-browser via lazy-loaded heic2any, MIT), multi-pick supported;
   server magic-byte type check, 8 MB post-compression cap.
+
+## Maintenance popup + legacy Blob migration (2026-12-26)
+- Maintenance mode, storage/API 5xx and network failures show a blocking
+  modal popup ("Under maintenance — back soon, your letters are safe",
+  Try again) over the sealed envelope (recipient) or landing (creator).
+  Name/PIN submit is blocked underneath. Preview: `?maintenance_preview=1`.
+- Storage errors return 503 `STORAGE_UNAVAILABLE`; a pre-Supabase link whose
+  legacy Blob lookup is blocked returns 503 `OLD_LETTER_UNAVAILABLE`
+  ("temporarily unavailable while we restore older letters").
+  `LETTER_NOT_FOUND` is only sent after a healthy lookup truly misses.
+- Legacy migration: `lib/blob-migrate.js` + `POST /api/admin/migrate-blob`
+  (admin session or one-time `MIGRATION_SECRET` header; `{dryRun:true}` to
+  test list/get, `{dryRun:false}` to copy). Copies every Blob pathname to
+  Supabase preserving token/password/PIN hashes, never overwriting existing
+  Supabase records. Recipient links also migrate on demand when Blob is
+  readable. Dry-run 2026-12-26: blocked, `Vercel Blob: Failed to fetch
+  blob: 403` (Hobby quota suspension, ~30 days or Pro upgrade to lift).
+  Retry scheduled 2027-01-26.
