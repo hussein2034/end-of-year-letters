@@ -112,10 +112,11 @@ function maintenanceBackground() {
 }
 async function boot() {
   const preview = new URLSearchParams(location.search).get('maintenance_preview') === '1';
+  maintenanceBackground(); // paint instantly; API confirms in background
   let st = null;
-  try { st = await api('status', { retry: boot }); }
+  try { st = await api('boot', { retry: boot }); }
   catch (e) {
-    if (isUnavailable(e)) { maintenanceBackground(); showMaintenancePopup(boot); return; }
+    if (isUnavailable(e)) { showMaintenancePopup(boot); return; }
   }
   if (preview || (st && st.maintenance)) {
     maintenanceBackground();
@@ -126,7 +127,8 @@ async function boot() {
     return;
   }
   hideMaintenancePopup();
-  me = (await api('auth/me').catch(() => ({user:null}))).user; route();
+  me = (st && st.user) || null;
+  if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {

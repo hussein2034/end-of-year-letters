@@ -118,6 +118,11 @@ module.exports = async (req, res) => {
   try {
     if (route === 'status' || route === 'health')
       return send(res, 200, { ok: true, maintenance: process.env.MAINTENANCE_MODE === '1' });
+    if (route === 'boot') { // one round-trip: maintenance + session (perf)
+      const u = currentUser(req);
+      return send(res, 200, { ok: true, maintenance: process.env.MAINTENANCE_MODE === '1',
+        user: u ? { email: u.email, name: u.name || null, admin: u.email === ADMIN_EMAIL } : null });
+    }
     if (process.env.MAINTENANCE_MODE === '1')
       return send(res, 503, { error: 'Under maintenance — back soon. Your letters are safe.', code: 'maintenance' });
     // ---------- auth ----------
@@ -163,11 +168,8 @@ module.exports = async (req, res) => {
     // ---------- creator letters ----------
     if (route === 'letters' && method === 'GET') {
       const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
-      const mine = [];
-      for (const p of await store.list('letters/')) {
-        const l = await store.getJSON(p);
-        if (l && l.ownerId === u.uid) mine.push(publicLetter(l));
-      }
+      const all = await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)));
+      const mine = all.filter(l => l && l.ownerId === u.uid).map(publicLetter);
       mine.sort((a, b) => b.updatedAt - a.updatedAt);
       return send(res, 200, { letters: mine });
     }
@@ -422,8 +424,7 @@ module.exports = async (req, res) => {
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
       const byDay = {};
       let visits = 0;
-      for (const p of await store.list('stats/visits/')) {
-        const s = await store.getJSON(p);
+      for (const s of await Promise.all((await store.list('stats/visits/')).map(p => store.getJSON(p)))) {
         if (s && s.day) { byDay[s.day] = s.count || 0; visits += s.count || 0; }
       }
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
@@ -431,8 +432,7 @@ module.exports = async (req, res) => {
       const users = (await store.list('users/')).length;
       const reports = (await store.list('reports/')).length;
       let letters = 0, draft = 0, published = 0, opened = 0, photos = 0;
-      for (const p of await store.list('letters/')) {
-        const l = await store.getJSON(p); if (!l) continue;
+      for (const l of await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)))) { if (!l) continue;
         letters++; photos += (l.photos || []).length;
         if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
       }
@@ -447,16 +447,14 @@ module.exports = async (req, res) => {
       const u = currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
       const counts = {};
-      for (const p of await store.list('letters/')) {
-        const l = await store.getJSON(p); if (!l || !l.ownerId) continue;
+      for (const l of await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)))) { if (!l || !l.ownerId) continue;
         const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
         c.letters++;
         if (isPublished(l)) c.published++;
         if (l.openedAt) c.opened++;
       }
       const accounts = [];
-      for (const p of await store.list('users/')) {
-        const a = await store.getJSON(p); if (!a || !a.email) continue;
+      for (const a of await Promise.all((await store.list('users/')).map(p => store.getJSON(p)))) { if (!a || !a.email) continue;
         const c = counts[a.id] || { letters: 0, published: 0, opened: 0 };
         accounts.push({
           name: a.displayName || null,
@@ -472,8 +470,7 @@ module.exports = async (req, res) => {
     if (route === 'admin/reports') {
       const u = currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
-      const reports = [];
-      for (const p of await store.list('reports/')) reports.push(await store.getJSON(p));
+      const reports = (await Promise.all((await store.list('reports/')).map(p => store.getJSON(p)))).filter(Boolean);
       return send(res, 200, { reports: reports.sort((a, b) => b.createdAt - a.createdAt) });
     }
     return send(res, 404, { error: 'Not found.' });
