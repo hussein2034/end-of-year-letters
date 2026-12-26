@@ -413,6 +413,7 @@ module.exports = async (req, res) => {
     }
     return send(res, 404, { error: 'Not found.' });
   } catch (e) {
+    console.error('letters-api error', route, method, e && e.message);
     return send(res, e.message === 'too-large' ? 413 : 500, { error: e.message === 'too-large' ? 'Upload too large.' : 'Something went wrong. Try again.' });
   }
 };
