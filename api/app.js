@@ -5,7 +5,7 @@ const store = require('../lib/store');
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'husseinkuti2020@gmail.com').toLowerCase();
 const SECRET = () => process.env.SESSION_SECRET || 'dev-only-secret-change-me';
-const MAX_PHOTO = 5 * 1024 * 1024;
+const MAX_PHOTO = 8 * 1024 * 1024; // after client-side compression
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -43,7 +43,7 @@ function send(res, code, obj, headers) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > 9 * 1024 * 1024) reject(new Error('too-large')); else chunks.push(c); });
+    req.on('data', c => { size += c.length; if (size > 12 * 1024 * 1024) reject(new Error('too-large')); else chunks.push(c); });
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
@@ -57,15 +57,21 @@ async function ownLetter(req, res, lid) {
   if (!letter || letter.ownerId !== u.uid) { send(res, 404, { error: 'Letter not found.' }); return null; }
   return { u, letter };
 }
+function tokenHashes(l) {
+  return [...new Set([l.tokenHash, ...(Array.isArray(l.tokenHashes) ? l.tokenHashes : [])].filter(Boolean))];
+}
+function isPublished(l) { return tokenHashes(l).length > 0; }
 function publicLetter(l) { // owner view, never includes hashes
-  const { pinHash, tokenHash, attempts, ...rest } = l;
-  return { ...rest, hasPin: !!pinHash, published: !!tokenHash };
+  const { pinHash, tokenHash, tokenHashes: _th, attempts, ...rest } = l;
+  return { ...rest, hasPin: !!pinHash, published: isPublished(l) };
 }
 function sniff(buf) {
   if (buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
   if (buf[0] === 0x89 && buf[1] === 0x50) return 'image/png';
   if (buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
   if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (buf.toString('ascii', 4, 8) === 'ftyp' &&
+      /^(heic|heix|hevc|hevx|mif1|mif2|msf1|heim|heis|hevm|hevs)$/.test(buf.toString('ascii', 8, 12))) return 'image/heic';
   return null;
 }
 function photoSig(letterId, photoId, exp) { return hmac(`photo:${letterId}:${photoId}:${exp}`); }
@@ -167,7 +173,9 @@ module.exports = async (req, res) => {
       const l = ctx.letter;
       if (!norm(l.recipient) || !String(l.body || '').trim()) return send(res, 400, { error: 'Add the recipient name and letter first.' });
       const token = crypto.randomBytes(32).toString('base64url'); // 256-bit, unguessable
-      if (l.tokenHash) await store.del(`tokens/${l.tokenHash}.json`);
+      // IMPORTANT: publishing a fresh link must NOT kill links already shared.
+      // Keep every issued token valid until the letter/account is deleted.
+      l.tokenHashes = [...tokenHashes(l), sha(token)].slice(-25);
       l.tokenHash = sha(token); l.status = l.openedAt ? 'opened' : 'ready'; l.updatedAt = Date.now();
       l.attempts = { count: 0, lockedUntil: 0 };
       await store.putJSON(`tokens/${l.tokenHash}.json`, { letterId: l.id });
@@ -181,9 +189,10 @@ module.exports = async (req, res) => {
       if (l.photos.length >= 5) return send(res, 400, { error: 'Five photos maximum.' });
       const b = await readBody(req);
       const buf = Buffer.from(String(b.data || '').split(',').pop(), 'base64');
-      if (!buf.length || buf.length > MAX_PHOTO) return send(res, 400, { error: 'Photo must be under 5 MB.' });
+      if (!buf.length || buf.length > MAX_PHOTO) return send(res, 400, { error: 'That photo is still too large after compression. Try a smaller photo or a screenshot of it.', code: 'PHOTO_TOO_LARGE' });
       const mime = sniff(buf);
-      if (!mime || !TYPES[mime]) return send(res, 400, { error: 'Only JPG, PNG, WebP or GIF photos.' });
+      if (mime === 'image/heic') return send(res, 400, { error: 'This iPhone HEIC photo could not be converted in your browser. Try again, or share/export it as JPG first.', code: 'HEIC_NOT_CONVERTED' });
+      if (!mime || !TYPES[mime]) return send(res, 400, { error: 'That file is not a JPG, PNG, WebP, GIF or HEIC photo.', code: 'PHOTO_TYPE' });
       const pid = id();
       const pathname = `photos/${l.id}/${pid}.${TYPES[mime]}`;
       await store.put(pathname, buf, mime);
@@ -210,18 +219,80 @@ module.exports = async (req, res) => {
       return res.end(buf);
     }
 
+    // ---------- AI draft ----------
+    if (route === 'ai/draft' && method === 'POST') {
+      const b = await readBody(req);
+      const relationships = ['work mate', 'school friend', 'colleague', 'mentor', 'lover'];
+      const relationship = String(b.relationship || '').trim().toLowerCase();
+      const name = String(b.name || '').trim().slice(0, 80);
+      if (!name) return send(res, 400, { error: 'Add their name first.' });
+      if (!relationships.includes(relationship))
+        return send(res, 400, { error: 'Choose a relationship: work mate, school friend, colleague, mentor or lover.' });
+      const tone = ['warm','grateful','playful','romantic','professional','heartfelt'].includes(String(b.tone||'').toLowerCase())
+        ? String(b.tone).toLowerCase() : 'warm';
+      const memories = String(b.memories || '').slice(0, 800);
+      const senderName = String(b.senderName || '').trim().slice(0, 80);
+      // Rate limit: signed-in 30/day, visitor 8/day per hashed IP (no raw IP stored).
+      const u = currentUser(req);
+      const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
+      const rlPath = `stats/ai/${day}-${sha(u ? 'user:' + u.uid : 'ip:' + ip).slice(0, 24)}.json`;
+      const rl = await store.getJSON(rlPath);
+      const limit = u ? 30 : 8;
+      if ((rl && rl.count || 0) >= limit)
+        return send(res, 429, { error: 'AI drafting limit reached for today. You can still write or edit the letter yourself.', code: 'AI_RATE_LIMIT' });
+      await store.putJSON(rlPath, { day, count: (rl && rl.count || 0) + 1 });
+      const fallback = () => {
+        const relLine = {
+          'work mate': 'Working alongside you this year made even the hard days lighter.',
+          'school friend': 'School would not have felt the same without you in it.',
+          'colleague': 'I have learned a lot from the way you show up and do your work.',
+          'mentor': 'Thank you for the guidance, patience and belief you poured into me this year.',
+          'lover': 'Loving you has been one of the best parts of my year.',
+        }[relationship];
+        return { source: 'template', greeting: `Dear ${name},`,
+          body: `As this year comes to a close, I wanted you to hear this from me directly. ${relLine}${memories ? ` I still think about ${memories.replace(/\.+$/,'')}.` : ''} Thank you for being part of my year. I am carrying the good memories with me, and I hope the new year is kind to you in every way you deserve.`,
+          signature: senderName ? `With gratitude, ${senderName}` : 'With gratitude,' };
+      };
+      const key = process.env.GEMINI_API_KEY;
+      if (!key) return send(res, 200, { ...fallback(), notice: 'AI is not connected yet, so we made a starter draft you can edit.' });
+      try {
+        const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+        const prompt = `Write an end-of-year letter draft. Recipient name: ${name}. Relationship to sender: ${relationship}. Tone: ${tone}. Sender name: ${senderName || '(not given)'}. Memories/details supplied by sender: ${memories || '(none)'}. Rules: use ONLY the supplied details, invent no facts, events, statistics or promises. 120-190 words body. Warm, specific, natural, not corporate. Return ONLY valid JSON with keys greeting, body, signature.`;
+        const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 20000);
+        const base = (process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com').replace(/\/$/,'');
+        const r = await fetch(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.8, maxOutputTokens: 700, responseMimeType: 'application/json' } }),
+        }).finally(() => clearTimeout(timer));
+        if (!r.ok) throw new Error('gemini-' + r.status);
+        const data = await r.json();
+        const text = data?.candidates?.[0]?.content?.parts?.map(x => x.text || '').join('') || '';
+        const parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim());
+        if (!parsed.greeting || !parsed.body) throw new Error('gemini-shape');
+        return send(res, 200, { source: 'ai',
+          greeting: String(parsed.greeting).slice(0, 200),
+          body: String(parsed.body).slice(0, 4000),
+          signature: String(parsed.signature || (senderName ? `With gratitude, ${senderName}` : 'With gratitude,')).slice(0, 120) });
+      } catch (e) {
+        return send(res, 200, { ...fallback(), notice: 'AI was unavailable just now, so we made a starter draft you can edit.' });
+      }
+    }
+
     // ---------- recipient ----------
     const rm = /^open\/([\w-]+)$/.exec(route);
     if (rm && method === 'GET') { // sealed envelope only, no content
       const t = await store.getJSON(`tokens/${sha(rm[1])}.json`);
       const l = t && await store.getJSON(letterPath(t.letterId));
-      if (!l || !l.tokenHash) return send(res, 404, { error: 'This letter link is not valid.' });
+      if (!l || !tokenHashes(l).includes(sha(rm[1]))) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
       return send(res, 200, { sealed: true, hasPin: !!l.pinHash });
     }
     if (rm && method === 'POST') {
       const t = await store.getJSON(`tokens/${sha(rm[1])}.json`);
       const l = t && await store.getJSON(letterPath(t.letterId));
-      if (!l || !l.tokenHash) return send(res, 404, { error: 'This letter link is not valid.' });
+      if (!l || !tokenHashes(l).includes(sha(rm[1]))) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
       if (l.attempts.lockedUntil > Date.now())
         return send(res, 429, { error: 'Too many tries. Wait a few minutes and try again.' });
       const b = await readBody(req);
@@ -261,7 +332,7 @@ module.exports = async (req, res) => {
     const rep = /^open\/([\w-]+)\/report$/.exec(route);
     if (rep && method === 'POST') {
       const t = await store.getJSON(`tokens/${sha(rep[1])}.json`);
-      if (!t) return send(res, 404, { error: 'This letter link is not valid.' });
+      if (!t) return send(res, 404, { error: 'This letter link was not found.', code: 'LETTER_NOT_FOUND' });
       const b = await readBody(req);
       const rid = id();
       await store.putJSON(`reports/${rid}.json`, {
@@ -298,7 +369,7 @@ module.exports = async (req, res) => {
       for (const p of await store.list('letters/')) {
         const l = await store.getJSON(p); if (!l) continue;
         letters++; photos += (l.photos || []).length;
-        if (l.openedAt) opened++; else if (l.tokenHash) published++; else draft++;
+        if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
       }
       return send(res, 200, { stats: {
         visits, visitsToday: byDay[today] || 0, visitsLast7Days: last7,
@@ -315,7 +386,7 @@ module.exports = async (req, res) => {
         const l = await store.getJSON(p); if (!l || !l.ownerId) continue;
         const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
         c.letters++;
-        if (l.tokenHash) c.published++;
+        if (isPublished(l)) c.published++;
         if (l.openedAt) c.opened++;
       }
       const accounts = [];
@@ -357,6 +428,6 @@ function sanitize(letter, b) {
 }
 async function deleteLetter(l) {
   for (const p of l.photos || []) await store.del(p.path);
-  if (l.tokenHash) await store.del(`tokens/${l.tokenHash}.json`);
+  for (const h of tokenHashes(l)) await store.del(`tokens/${h}.json`);
   await store.del(letterPath(l.id));
 }

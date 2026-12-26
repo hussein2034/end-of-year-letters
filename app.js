@@ -6,7 +6,7 @@ async function api(path, opts = {}) {
   const r = await fetch('/api/' + path, { headers: { 'Content-Type': 'application/json' }, ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  if (!r.ok) { const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status; throw e; }
   return d;
 }
 const envelope = (label='') => `<div class="env-wrap"><div class="envelope" id="env">
@@ -15,11 +15,21 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 async function boot() { me = (await api('auth/me').catch(() => ({user:null}))).user; route(); }
 addEventListener('hashchange', route);
+const cleanToken = raw => {
+  let t = String(raw || '');
+  try { t = decodeURIComponent(t); } catch (e) {}
+  const m = t.match(/[A-Za-z0-9_-]{20,}/); // strip punctuation/spaces apps add when sharing
+  return m ? m[0] : t.trim();
+};
 function route() {
-  const h = location.hash.slice(2) || '';
+  const pathMatch = location.pathname.match(/^\/l\/([^/?#]+)/);
+  const q = new URLSearchParams(location.search);
+  if (pathMatch) { recipient(cleanToken(pathMatch[1])); scrollTo(0, 0); return; }
+  if (q.get('l') || q.get('letter')) { recipient(cleanToken(q.get('l') || q.get('letter'))); scrollTo(0, 0); return; }
+  const h = location.hash.replace(/^#\/?/, '');
   const [page, arg] = h.split('/');
   ({ '': landing, write: () => editor(null), auth, dashboard, edit: () => editor(arg),
-     privacy, admin, l: () => recipient(arg) }[page] || landing)();
+     privacy, admin, l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
 }
 
@@ -139,13 +149,28 @@ async function editor(letterId) {
       <label>Optional 4-digit PIN ${letter.hasPin ? '(one is set — type a new one to change)' : ''}</label>
       <input id="pin" inputmode="numeric" maxlength="4" placeholder="Leave blank for no PIN"></div>`;
     if (step === 1) bodyHtml = `<h2>Write your letter</h2><p class="note" id="saved">${me?'✓ Saved':'Draft saved on this device'}</p>
+      <div class="card ai-card"><strong>✦ Draft with AI</strong>
+      <p class="note" style="text-align:left">Tell us who it is for and we will draft it. You can edit every word.
+      Only the details you enter here are sent to the AI service to create the draft.</p>
+      <label>Their name</label><input id="ai-name" value="${esc(letter.recipient||'')}" placeholder="e.g. Amara">
+      <label>Relationship</label><select id="ai-rel">
+        <option value="work mate">Work mate</option><option value="school friend">School friend</option>
+        <option value="colleague">Colleague</option><option value="mentor">Mentor</option>
+        <option value="lover">Lover</option></select>
+      <label>Tone</label><select id="ai-tone"><option>warm</option><option>grateful</option>
+        <option>playful</option><option>romantic</option><option>professional</option><option>heartfelt</option></select>
+      <label>A memory or detail to include (optional)</label>
+      <input id="ai-memories" placeholder="e.g. the day you helped me move">
+      <label>Your name for the signature (optional)</label><input id="ai-sender" placeholder="e.g. Hussein">
+      <p class="err" id="ai-err"></p><p class="note" id="ai-note"></p>
+      <button class="btn ghost" id="ai-go" type="button">Draft my letter with AI</button></div>
       <div class="card"><label>Greeting</label><input id="greeting" value="${esc(letter.greeting)}" placeholder="Dearest Amara,">
       <label>Your letter</label><textarea id="body" rows="12" placeholder="Some years leave quietly…">${esc(letter.body)}</textarea>
       <label>Signature</label><input id="signature" value="${esc(letter.signature)}" placeholder="With all my love, — H.">
       <p class="note" id="words"></p></div>`;
     if (step === 2) bodyHtml = `<h2>Photos &amp; notes</h2><p class="sub"><strong>Photos are optional.</strong> Add 0 to 5 Polaroids — you can continue with none, one, or any number up to five.</p>
       <div id="photos">${(letter.photos||[]).map((p,i)=>`<div class="photo-row">
-        <img class="thumb" src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt="">
+        <img loading="lazy" decoding="async" class="thumb" src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt="">
         <div style="flex:1"><input data-cap="${p.id}" value="${esc(p.caption)}" placeholder="Caption">
         <input data-note="${p.id}" value="${esc(p.note)}" placeholder="Note on the back"></div>
         <button class="icon-btn" data-up="${i}">↑</button><button class="icon-btn" data-down="${i}">↓</button>
@@ -153,8 +178,8 @@ async function editor(letterId) {
       ${!me ? '<p class="note">Photos are optional. Sign up to add photos — or continue without any; your words are saved on this device.</p>' :
         (letter.photos||[]).length < 5 ? `<div class="card" style="text-align:center">
         <label class="btn ghost" for="file">Add a photo — optional (${(letter.photos||[]).length} of 5)</label>
-        <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
-        <p class="note">JPG, PNG, WebP or GIF · under 5 MB</p>
+        <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif" multiple hidden>
+        <p class="note">JPG, PNG, WebP, GIF or iPhone HEIC. Large photos are resized and converted to WebP automatically for fast loading. You can pick more than one.</p><p class="note" id="pstatus"></p>
         <div class="bar" id="barwrap" hidden><i id="bar"></i></div><p class="err" id="perr"></p></div>` : '<p class="note">Five photos added — that is the full board.</p>'}`;
     if (step === 3) bodyHtml = `<h2>Preview as recipient</h2>${envelope('For ' + (letter.recipient||'…'))}
       <div class="paper"><div class="greet">${esc(letter.greeting)}</div>\n${esc(letter.body)}\n<div class="sig">${esc(letter.signature)}</div></div>
@@ -165,7 +190,7 @@ async function editor(letterId) {
       ${envelope('Sealed and ready')}
       <p class="sub">One private, unguessable link. Only ${esc(letter.recipient||'they')} can open it${letter.hasPin?' with the PIN':''}.</p>
       <p class="err" id="err"></p><div id="linkbox"></div>
-      <button class="btn" id="publish">${letter.published?'Publish a fresh link':'Publish letter'}</button>
+      <button class="btn" id="publish">${letter.published?'Get a share link':'Publish letter'}</button>
       <p class="note">Share the PIN separately, never in the same message as the link.</p></div>
       ${letter.id ? '<button class="btn danger" id="delletter">Delete this letter</button>' : ''}`;
     app.innerHTML = `<div class="fade">${head}${bodyHtml}
@@ -188,6 +213,23 @@ async function editor(letterId) {
       try { await save(false); } catch(e) { return alert(e.message); }
       step++; draw(); scrollTo(0,0);
     };
+    if ($('#ai-go')) $('#ai-go').onclick = async () => {
+      const btn = $('#ai-go'); btn.disabled = true; btn.textContent = 'Drafting…';
+      $('#ai-err').textContent = ''; $('#ai-note').textContent = '';
+      try {
+        const d = await api('ai/draft', { method: 'POST', body: {
+          name: $('#ai-name').value, relationship: $('#ai-rel').value, tone: $('#ai-tone').value,
+          memories: $('#ai-memories').value, senderName: $('#ai-sender').value } });
+        if (($('#body').value.trim() || $('#greeting').value.trim()) &&
+            !confirm('Replace your current greeting, letter and signature with this draft?')) return;
+        $('#greeting').value = d.greeting; $('#body').value = d.body; $('#signature').value = d.signature;
+        if (!letter.recipient && $('#ai-name').value.trim()) letter.recipient = $('#ai-name').value.trim();
+        $('#ai-note').textContent = d.notice || 'Draft ready — edit it to make it yours.';
+        autosave();
+        $('#greeting').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      } catch (e) { $('#ai-err').textContent = e.message; }
+      finally { btn.disabled = false; btn.textContent = 'Draft my letter with AI'; }
+    };
     if ($('#file')) $('#file').onchange = upload;
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       letter = (await api(`letters/${letter.id}/photos/${b.dataset.del}`, {method:'DELETE'})).letter; draw(); });
@@ -206,36 +248,113 @@ async function editor(letterId) {
     if ($('#publish')) $('#publish').onclick = async () => {
       try { await save(false);
         const { token } = await api(`letters/${letter.id}/publish`, { method:'POST' });
-        const link = location.origin + '/#/l/' + token;
+        const link = location.origin + '/l/' + token;
         $('#linkbox').innerHTML = `<input id="link" readonly value="${link}">
           <div class="row"><button class="btn small" id="copy">Copy link</button>
           <a class="btn small ghost" target="_blank" href="https://wa.me/?text=${encodeURIComponent('A letter arrived for you: '+link)}">WhatsApp</a>
-          <a class="btn small ghost" href="sms:?&body=${encodeURIComponent('A letter arrived for you: '+link)}">Messages</a></div>`;
-        $('#copy').onclick = async () => { await navigator.clipboard.writeText(link); $('#copy').textContent='Copied ✓'; };
+          <a class="btn small ghost" href="sms:?&body=${encodeURIComponent('A letter arrived for you: '+link)}">Messages</a></div>
+          ${navigator.share ? '<button class="btn small ghost" id="share" style="margin-top:10px">Share…</button>' : ''}
+          <p class="note">Links you shared before keep working too.</p>`;
+        $('#copy').onclick = async () => {
+            try { await navigator.clipboard.writeText(link); }
+            catch (e) { const i = $('#link'); i.focus(); i.select(); document.execCommand('copy'); }
+            $('#copy').textContent='Copied ✓'; };
+          if ($('#share')) $('#share').onclick = () => navigator.share({ title: 'A letter for you', text: 'A letter arrived for you:', url: link }).catch(()=>{});
       } catch(e) { $('#err').textContent = e.message; }
     };
     if ($('#delletter')) $('#delletter').onclick = async () => {
       if (confirm('Delete this letter and its photos? The link will stop working.')) {
         await api('letters/'+letter.id,{method:'DELETE'}); location.hash='#/dashboard'; } };
   }
-  function upload(e) {
-    const file = e.target.files[0]; if (!file) return;
-    const fail = m => { $('#perr').textContent = m; };
-    if (!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)) return fail('Only JPG, PNG, WebP or GIF photos.');
-    if (file.size > 5*1024*1024) return fail('That photo is over 5 MB. Choose a smaller one.');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `/api/letters/${letter.id}/photos`);
-      xhr.setRequestHeader('Content-Type','application/json');
-      $('#barwrap').hidden = false;
-      xhr.upload.onprogress = ev => { if (ev.lengthComputable) $('#bar').style.width = (ev.loaded/ev.total*100)+'%'; };
-      xhr.onload = () => { const d = JSON.parse(xhr.responseText||'{}');
-        if (xhr.status===200) { letter=d.letter; draw(); } else fail(d.error||'Upload failed. Try again.'); };
-      xhr.onerror = () => fail('Upload failed. Check your connection and retry.');
-      xhr.send(JSON.stringify({ data: reader.result }));
-    };
-    reader.readAsDataURL(file);
+  async function preparePhoto(file) {
+    const isHeic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
+    if (!isHeic && !/^image\/(jpeg|png|webp|gif)$/.test(file.type || ''))
+      throw new Error(`“${file.name}” is not a JPG, PNG, WebP, GIF or HEIC photo.`);
+    if (file.size > 30 * 1024 * 1024)
+      throw new Error(`“${file.name}” is over 30 MB. Choose a smaller photo or a screenshot of it.`);
+    let blob = file;
+    if (isHeic) {
+      $('#pstatus').textContent = 'Converting iPhone HEIC photo…';
+      try {
+        if (!window.heic2any) await new Promise((res, rej) => {
+          const sc = document.createElement('script'); sc.src = '/vendor/heic2any.min.js';
+          sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+        const out = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+        blob = Array.isArray(out) ? out[0] : out;
+      } catch (e) {
+        // Safari may decode HEIC natively; fall through to canvas attempt.
+        blob = file;
+      }
+    }
+    // Keep small GIFs as-is (animation); compress everything else to max 1600px JPEG.
+    if (blob.type === 'image/gif' && blob.size <= 4 * 1024 * 1024) return blob;
+    $('#pstatus').textContent = 'Compressing photo for upload…';
+    let bitmap;
+    try { bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+    catch (e) {
+      bitmap = await new Promise((res, rej) => {
+        const img = new Image(); const url = URL.createObjectURL(blob);
+        img.onload = () => { URL.revokeObjectURL(url); res(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(
+          isHeic ? 'This HEIC photo could not be converted here. Export/share it as JPG, then try again.'
+                 : 'That photo could not be read. Try another copy or a screenshot.')); };
+        img.src = url;
+      });
+    }
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const cx=canvas.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,canvas.width,canvas.height);cx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (bitmap.close) bitmap.close();
+    // WebP first (much smaller -> faster upload + recipient load), JPEG fallback.
+    const encode = type => new Promise(res => canvas.toBlob(res, type, 0.8));
+    let out = await encode('image/webp');
+    if (!out || out.type !== 'image/webp') out = await encode('image/jpeg');
+    if (!out) throw new Error('Photo compression failed. Try again.');
+    return out;
+  }
+  const blobToDataURL = blob => new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+  async function upload(e) {
+    const files = [...e.target.files]; e.target.value = '';
+    if (!files.length) return;
+    const fail = m => { if ($('#perr')) $('#perr').textContent = m; };
+    collect();
+    try {
+      if (!letter.id) await save(false); // never upload to an unsaved letter
+      if (!letter.id) throw new Error('Save the letter first, then add photos.');
+    } catch (err) { return fail(err.message); }
+    const room = 5 - (letter.photos || []).length;
+    const picked = files.slice(0, room);
+    if (files.length > room) fail(`Only ${room} more photo${room === 1 ? '' : 's'} can fit — extra photos were skipped.`);
+    let done = 0;
+    for (const file of picked) {
+      try {
+        const blob = await preparePhoto(file);
+        const data = await blobToDataURL(blob);
+        await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', `/api/letters/${letter.id}/photos`);
+          xhr.setRequestHeader('Content-Type', 'application/json');
+          if ($('#barwrap')) $('#barwrap').hidden = false;
+          xhr.upload.onprogress = ev => { if (ev.lengthComputable && $('#bar')) {
+            $('#bar').style.width = (ev.loaded / ev.total * 100) + '%';
+            if ($('#pstatus')) $('#pstatus').textContent =
+              `Uploading photo ${done + 1} of ${picked.length} — ${Math.round(ev.loaded / ev.total * 100)}%`; } };
+          xhr.onload = () => { let d = {}; try { d = JSON.parse(xhr.responseText || '{}'); } catch (err) {}
+            if (xhr.status === 200) { letter = d.letter; resolve(); }
+            else reject(new Error(d.error || 'Upload failed. Try again.')); };
+          xhr.onerror = () => reject(new Error('Upload failed — connection dropped. Check your network and retry; your letter is saved.'));
+          xhr.ontimeout = () => reject(new Error('Upload timed out. Retry on a stronger connection.'));
+          xhr.timeout = 120000;
+          xhr.send(JSON.stringify({ data }));
+        });
+        done++;
+      } catch (err) { fail(err.message); break; }
+    }
+    if (done) draw();
+    else if ($('#pstatus')) $('#pstatus').textContent = '';
   }
   draw();
 }
@@ -247,6 +366,7 @@ function privacy() {
      ['Private photos','Photos are stored privately. Recipients see them through signed links that expire after one hour, issued only after the name and PIN check passes.'],
      ['Name & PIN check','The recipient name and PIN are checked on the server before any letter content is sent. PINs are hashed, never stored in plain text, and repeated wrong tries lock the letter for a while.'],
      ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name (and PIN, if set).'],
+     ['AI drafting','If you use Draft with AI, only the name, relationship, tone and details you type in that box are sent to Google Gemini to create the draft. Do not add anything you would not want processed by an AI service. Drafts are editable and are only saved when you save the letter.'],
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
      ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any PIN or password.'],
      ['Analytics','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total — no IP address, device details, email or letter content is stored for analytics.'],
@@ -293,11 +413,22 @@ async function admin() {
 
 /* R1–R7 recipient */
 async function recipient(token) {
+  token = cleanToken(token);
+  if (!token || token.length < 20) {
+    app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
+      <h2>This link looks incomplete</h2>
+      <p class="sub">Part of the personal link may have been cut off when it was shared.
+      Ask the sender to copy the full link and send it again — do not type it by hand.</p>
+      <a class="btn" href="#/write">Write your own letter</a></div>`; return;
+  }
   app.innerHTML = '<p class="sub">Checking the post…</p>';
   let meta;
-  try { meta = await api('open/' + token); }
-  catch(e) { app.innerHTML = `<h2>Nothing in the post</h2><p class="sub">${esc(e.message)}</p>
-    <a class="btn" href="#/write">Write your own letter</a>`; return; }
+  try { meta = await api('open/' + encodeURIComponent(token)); }
+  catch(e) { app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
+    <h2>We could not find this letter</h2><p class="sub">${esc(e.message)}</p>
+    <p class="note">If the sender just shared it, ask them to resend the complete link from the Publish screen.</p>
+    <button class="btn ghost" onclick="location.reload()">Try again</button>
+    <a class="btn" href="#/write" style="margin-top:10px">Write your own letter</a></div>`; return; }
   app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
     <h1>Something arrived in the post.</h1>
     <p class="sub">Enter your name to break the seal.</p>
@@ -309,7 +440,7 @@ async function recipient(token) {
     <p class="note">Private · only opened with your name${meta.hasPin?' and PIN':''}.</p></div>`;
   $('#open').onclick = async () => {
     try {
-      const data = await api('open/' + token, { method:'POST',
+      const data = await api('open/' + encodeURIComponent(token), { method:'POST',
         body: { name: $('#rname').value, pin: $('#rpin') ? $('#rpin').value : '' } });
       const env = $('#env'); env.parentElement.classList.add('opening');
       setTimeout(() => showLetter(token, data), reduced ? 60 : 2500); // R3: crack → flap → letter out
@@ -330,7 +461,7 @@ function showLetter(token, d) { // R4
 function showBoard(token, d) { // R5 + R6
   app.innerHTML = `<div class="fade"><p class="eyebrow">The photo board</p><h2>Tap a photo to flip it</h2>
     <div class="board">${d.photos.map((p,i)=>`<figure class="polaroid" data-i="${i}" style="animation-delay:${i*120}ms">
-      <img src="${p.url}" alt=""><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>
+      <img src="${p.url}" alt="" loading="lazy" decoding="async"><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>
     <button class="btn" id="done">Seal it back</button></div>`;
   document.querySelectorAll('.polaroid').forEach(el => el.onclick = () => flipPhoto(token, d, +el.dataset.i));
   $('#done').onclick = () => showEnd(token, d);
@@ -338,7 +469,7 @@ function showBoard(token, d) { // R5 + R6
 function flipPhoto(token, d, i) {
   const p = d.photos[i];
   app.innerHTML = `<div class="fade"><div class="flip" id="flip"><div class="flip-inner">
-    <div class="face"><img src="${p.url}" alt=""><p class="sig" style="text-align:center">${esc(p.caption)}</p></div>
+    <div class="face"><img src="${p.url}" alt="" loading="lazy" decoding="async"><p class="sig" style="text-align:center">${esc(p.caption)}</p></div>
     <div class="face back">${esc(p.note || '—')}</div></div></div>
     <p class="dots">${d.photos.map((_,j)=>j===i?'●':'○').join('')}</p>
     <p class="note">Tap the photo to flip</p>
@@ -358,7 +489,7 @@ function showEnd(token, d) { // R7
   $('#replay').onclick = () => showLetter(token, d);
   $('#report').onclick = async e => { e.preventDefault();
     const reason = prompt('Tell the admin what is wrong with this letter:');
-    if (reason) { await api(`open/${token}/report`, { method:'POST', body:{ reason } });
+    if (reason) { await api(`open/${encodeURIComponent(token)}/report`, { method:'POST', body:{ reason } });
       alert('Thank you — the report was sent to the admin.'); } };
 }
 boot();

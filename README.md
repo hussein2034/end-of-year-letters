@@ -8,8 +8,9 @@ seal cracks, flap lifts, letter slides out (~2.5s; reduced motion respected).
 Design: Figma Stage 1 (approved) — https://www.figma.com/design/fGjIRI6OiVnN5NjHtMzoFX
 
 ## Architecture
-- **Frontend:** static SPA (`index.html`, `styles.css`, `app.js`), hash routes
-  for landing / auth / dashboard / editor steps / privacy / admin / recipient.
+- **Frontend:** static SPA (`index.html`, `styles.css`, `app.js`), hash routes for landing / auth / dashboard / editor / privacy / admin;
+  recipient personal links are path routes `/l/<token>` (old `#/l/<token>`
+  links still work, and republishing never invalidates shared links).
   Visitor drafts live in localStorage; an account is required to save/publish.
 - **API:** one Vercel serverless function (`api/app.js`). All authorization is
   server-side: every letter/photo request checks ownership; recipient content
@@ -38,6 +39,11 @@ Design: Figma Stage 1 (approved) — https://www.figma.com/design/fGjIRI6OiVnN5N
 - `BLOB_READ_WRITE_TOKEN` — injected by the linked private Blob store.
 - `SESSION_SECRET` — long random string (session + photo-link signing).
 - `ADMIN_EMAIL` — optional override.
+- `GEMINI_API_KEY` — optional, server-only; enables AI letter drafting
+  (`POST /api/ai/draft`, relationship/tone/memories, rate-limited).
+  Without it the endpoint returns an editable starter-template draft.
+  Note: Vercel *sensitive* env values cannot be read back or copied
+  between projects — re-enter the key in this project to enable AI.
 
 ## Tests
 `npm test` — 29 checks: two-user isolation (read/edit/delete/publish/upload/
@@ -48,4 +54,6 @@ signed/forged photo links, lockout, report + admin gate, deletion.
 - No email verification / password reset yet (add before public launch).
 - Letter listing scans private blobs — fine at small scale; move to the
   Supabase schema when volume grows.
-- Photo upload is base64 JSON, 5 MB max, magic-byte type check.
+- Photo upload: client compresses to max 1600px WebP q0.8 (JPEG fallback) (HEIC converted
+  in-browser via lazy-loaded heic2any, MIT), multi-pick supported;
+  server magic-byte type check, 8 MB post-compression cap.
