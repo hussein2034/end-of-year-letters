@@ -88,6 +88,41 @@ async function api(path, opts = {}) {
 }
 const envelope = (label='',style='wax') => `<div class="env-wrap style-${style}"><div class="envelope env-${style}" id="env">
   <div class="letter-in"></div><div class="flap"></div><div class="seal">✦</div></div>${label ? `<p class="env-caption">${esc(label)}</p>` : ''}</div>`;
+
+const OPENING_STYLES=[
+ {id:'wax',name:'Classic wax',desc:'Kraft envelope · burgundy seal cracks'},
+ {id:'trifold',name:'Old tri-fold',desc:'Aged paper · panels unfold'},
+ {id:'scroll',name:'Scroll',desc:'Parchment · ribbon unties'},
+ {id:'modern',name:'Modern black',desc:'Charcoal envelope · gold seal'}];
+const styleName=id=>(OPENING_STYLES.find(x=>x.id===id)||OPENING_STYLES[0]).name;
+function stylePicker(selected='wax',attr='data-style'){
+ const sel=OPENING_STYLES.some(x=>x.id===selected)?selected:'wax';
+ return `<div class="style-picker" data-style-picker>
+  <div class="style-preview play" data-style-preview aria-label="Preview: ${styleName(sel)} opening">
+   ${[1,2,3].map(i=>`<img class="style-frame f${i}" src="${window.OPENING_ASSETS?.[`${sel}-${i}`]||''}" alt="" ${i===1?'':'loading="lazy"'} decoding="async">`).join('')}
+   <span class="style-preview-label"><strong data-style-preview-name>${styleName(sel)}</strong><small>Sealed → opening → open</small></span>
+   <button type="button" class="style-replay" data-style-replay aria-label="Replay opening preview">↻ Replay</button>
+  </div>
+  <div class="style-grid" role="radiogroup" aria-label="Opening style">
+  ${OPENING_STYLES.map(x=>`<button type="button" role="radio" aria-checked="${sel===x.id}" class="style-opt ${sel===x.id?'on':''}" ${attr}="${x.id}">
+    <span class="style-thumb"><img src="${window.OPENING_ASSETS?.[`${x.id}-thumb`]||''}" alt="${x.name} envelope preview" loading="lazy" decoding="async"><i class="style-check" aria-hidden="true">✓</i></span>
+    <strong>${x.name}</strong><small>${x.desc}</small></button>`).join('')}
+  </div><p class="note style-hint">Tap a style to preview how it opens.</p></div>`;
+}
+function wireStylePicker(attr,onPick){
+ const picker=document.querySelector('[data-style-picker]'); if(!picker)return;
+ const preview=picker.querySelector('[data-style-preview]');
+ const play=()=>{preview.classList.remove('play');void preview.offsetWidth;preview.classList.add('play');};
+ picker.querySelector('[data-style-replay]').onclick=e=>{e.stopPropagation();play();};
+ picker.querySelectorAll(`[${attr}]`).forEach(b=>b.onclick=()=>{
+  const id=b.getAttribute(attr);
+  picker.querySelectorAll(`[${attr}]`).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});
+  preview.querySelectorAll('.style-frame').forEach((img,i)=>{img.src=window.OPENING_ASSETS?.[`${id}-${i+1}`]||'';});
+  preview.querySelector('[data-style-preview-name]').textContent=styleName(id);
+  preview.setAttribute('aria-label',`Preview: ${styleName(id)} opening`);
+  play(); onPick(id);
+ });
+}
 const homeBtn=(href='/')=>`<p class="home-row"><a class="home-link" href="${href}">← Home</a></p>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -284,11 +319,11 @@ async function editor(letterId) {
       <p class="note">Checked on the server. Capitals and extra spaces are ignored.</p>
       <label>Optional 4-digit PIN ${letter.hasPin ? '(one is set — type a new one to change)' : ''}</label>
       <input id="pin" inputmode="numeric" maxlength="4" placeholder="Leave blank for no PIN">
-      <label>Opening style</label><div class="style-grid">${[['wax','Classic wax seal'],['trifold','Old tri-fold'],['scroll','Scroll parchment'],['modern','Modern black']].map(([v,l])=>`<button type="button" class="style-opt ${(letter.openingStyle||'wax')===v?'on':''}" data-style="${v}">${l}</button>`).join('')}</div>
+      <label>Opening style</label>${stylePicker(letter.openingStyle||'wax','data-style')}
       </div><h3 class="sec-title">Make it special</h3>
       <label class="special-row"><span>↩</span><span class="lc-main"><strong>Reply enabled</strong><span class="lc-meta">They can write back to you — same link, lands in your inbox</span></span>
       <input type="checkbox" class="switch" id="reply-enabled" ${letter.replyEnabled===false?'':'checked'}></label>
-      <div class="special-row"><span>▦</span><span class="lc-main"><strong>Opening style</strong><span class="lc-meta">Wax, old tri-fold, scroll or modern — picked above</span></span></div>`;
+      <div class="special-row"><span>▦</span><span class="lc-main"><strong>Opening style</strong><span class="lc-meta">Preview above — tap a style to see it open</span></span></div>`;
     if (step === 1) bodyHtml = `<h2>Write your letter</h2><p class="note" id="saved">${me?'✓ Saved':'Draft saved on this device'}</p>
       <div class="card ai-card"><strong>✦ Draft with AI</strong>
       <p class="note" style="text-align:left">Tell us who it is for and we will draft it. You can edit every word.
@@ -343,8 +378,7 @@ async function editor(letterId) {
         : 'Continue →'}</button>`:''}
       </div><p class="note"><a href="#/${me?'dashboard':''}">${me?'My letters':'Home'}</a></p></div>${me?nav('create'):''}`;
     app.querySelectorAll('input,textarea').forEach(el => el.oninput = autosave);
-    document.querySelectorAll('[data-style]').forEach(b=>b.onclick=()=>{letter.openingStyle=b.dataset.style;
-      document.querySelectorAll('[data-style]').forEach(x=>x.classList.toggle('on',x===b));autosave();});
+    wireStylePicker('data-style',id=>{letter.openingStyle=id;autosave();});
     if ($('#words')) { const w=()=>$('#words').textContent = ($('#body').value.trim().split(/\s+/).filter(Boolean).length)+' words'; $('#body').addEventListener('input',w); w(); }
     if ($('#back')) $('#back').onclick = async () => { clearTimeout(saveTimer); await save(false).catch(()=>{}); step--; draw(); };
     if ($('#next')) $('#next').onclick = async () => {
@@ -768,7 +802,7 @@ async function business(){ if(!me)return location.hash='#/auth';
  <div class="card"><label>Business name</label><input id="b-name" placeholder="e.g. Iconic Kreation">
  <label>Brand colour</label><input id="b-color" type="color" value="#6d1220">
  <label>Thank-you offer (optional)</label><input id="b-offer" placeholder="e.g. 10% off your next visit">
- <label>Opening style</label><select id="b-style"><option value="wax">Classic wax seal</option><option value="trifold">Old tri-fold</option><option value="scroll">Scroll parchment</option><option value="modern">Modern black</option></select>
+ <label>Opening style</label>${stylePicker('wax','data-b-style')}
  <label>Customers — one per line: Name, email (email optional)</label>
  <textarea id="b-customers" rows="5" placeholder="Amara, amara@example.com&#10;Tunde"></textarea>
  <label>Or upload CSV</label><input id="b-csv" type="file" accept=".csv,text/csv">
@@ -779,12 +813,12 @@ async function business(){ if(!me)return location.hash='#/auth';
  <div class="stat-row"><div class="stat"><strong>${dash.stats.sent}</strong><span>Sent</span></div><div class="stat"><strong>${dash.stats.opened}</strong><span>Opened</span></div><div class="stat"><strong>${dash.stats.replied}</strong><span>Replied</span></div></div>
  <div class="card"><strong>Recent activity</strong>
  ${dash.campaigns.map(c=>`<p class="note" style="text-align:left">${esc(c.businessName)} · ${esc(c.template.name)} · ${c.customerCount} customer${c.customerCount===1?'':'s'} · ${new Date(c.createdAt).toLocaleDateString()}</p>`).join('')||'<p class="note">No campaigns yet.</p>'}</div>`);
- let tpl=templates[0];
+ let tpl=templates[0]; let businessStyle='wax'; wireStylePicker('data-b-style',id=>{businessStyle=id;});
  document.querySelectorAll('.tpl').forEach(el=>el.onclick=()=>{document.querySelectorAll('.tpl').forEach(x=>x.classList.remove('on'));el.classList.add('on');tpl=templates.find(t=>t.id===el.dataset.t);});
  $('#b-csv').onchange=async e=>{const f=e.target.files[0];if(f)$('#b-customers').value=await f.text();};
  $('#b-send').onclick=async()=>{ $('#b-err').textContent=''; $('#b-send').disabled=true;
   try{const d=await api('business/send',{method:'POST',body:{templateId:tpl.id,businessName:$('#b-name').value,
-   brandColor:$('#b-color').value,offer:$('#b-offer').value,openingStyle:$('#b-style').value,customersText:$('#b-customers').value}});
+   brandColor:$('#b-color').value,offer:$('#b-offer').value,openingStyle:businessStyle,customersText:$('#b-customers').value}});
    $('#b-result').innerHTML=`<p class="sub">Sent ✓ ${d.quota.used}/${d.quota.limit} used · ${d.quota.remaining} left</p>`+
     d.sent.map(s=>{const link=location.origin+'/l/'+s.token;return `<p class="note" style="text-align:left">${esc(s.name)}: <a href="${link}">${link}</a>
     · <a target="_blank" href="https://wa.me/?text=${encodeURIComponent('A letter arrived for you: '+link)}">WhatsApp</a></p>`;}).join('');
