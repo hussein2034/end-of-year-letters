@@ -156,12 +156,16 @@ function landing() {
   <h1>Send a letter they open like real mail.</h1>
   <p class="sub">Write it, add up to five photos with notes, share one private link.
   They enter their name — and break the seal.</p>
-  ${envelope('A letter, sealed with care')}
-  <a class="btn" href="#/write">Write a letter →</a>
-  <p class="note">Start writing now — no account needed.<br>Sign up only to save or publish.</p>
+  <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
+  <p class="hero-title">Something arrived<br>in the post.</p>
+  <a class="btn small" href="#/write">Write a letter →</a></div>
+  <div class="hero-env">${envelope('')}</div></div>
+  <p class="note" style="text-align:left">A letter, sealed with care. Start writing now — no account needed.
+  Sign up only to save or publish.</p>
   ${me ? `<a class="btn ghost" href="#/dashboard">My letters</a>` : `<a class="btn ghost" href="#/auth">Log in</a>`}
-  <div class="steps"><span>1&nbsp; Write</span><span>2&nbsp; Add photos</span><span>3&nbsp; Share the link</span></div>
-  <p class="note"><a href="#/privacy">Privacy</a></p></div>`;
+  <div class="prompt-card"><p class="eyebrow">✦ Today's prompt</p>
+  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></div>
+  <p class="note"><a href="#/privacy">Privacy</a></p></div>${me?nav('home'):''}`;
 }
 
 /* C2 auth */
@@ -198,19 +202,25 @@ async function dashboard() {
   if (!me) return location.hash = '#/auth';
   app.innerHTML = '<p class="sub">Loading your letters…</p>';
   const { letters } = await api('letters');
-  app.innerHTML = `<div class="fade"><div class="topbar"><p class="eyebrow">My letters</p>
-    <button class="btn small ghost" id="out">Log out</button></div>
-    <h2>Letters ${letters.length ? '' : 'waiting to be written'}</h2>
-    ${letters.length ? letters.map(l => `<div class="card letter-card" data-id="${l.id}">
-      <div><strong>${esc(l.recipient || 'Untitled letter')}</strong><br>
-      <span class="pill ${l.status}">${l.status}</span>
-      <span class="note">${l.openedAt ? 'Opened ' + new Date(l.openedAt).toLocaleDateString() : 'Updated ' + new Date(l.updatedAt).toLocaleDateString()}</span></div>
-      <span>→</span></div>`).join('')
+  const row=l=>`<div class="card letter-card" data-id="${l.id}" data-status="${l.status}" data-name="${esc((l.recipient||'').toLowerCase())}">
+      <div class="env-thumb"><span>✦</span></div>
+      <div class="lc-main"><strong>${esc(l.recipient || 'Untitled letter')}</strong>
+      <span class="lc-meta">${l.status==='opened'?'Opened':l.status==='ready'||l.published?'Ready to send':'Draft'}${l.openedAt?' · '+new Date(l.openedAt).toLocaleDateString():''}${(l.photos||[]).length?' · '+(l.photos||[]).length+' photos':''}</span></div>
+      <span class="pill ${l.status}">${l.status}</span></div>`;
+  app.innerHTML = `<div class="fade">${homeBtn('#/home')}<h2 class="page-title">My Letters</h2>
+    <p class="sub">Drafts, sent &amp; sealed with love</p>
+    <div class="chips"><button class="chip on" data-f="all">All</button><button class="chip" data-f="draft">Drafts</button><button class="chip" data-f="opened">Opened</button></div>
+    <input id="lsearch" class="search" placeholder="⌕  Search by name…">
+    <div id="llist">${letters.length ? letters.map(row).join('')
     : `<div class="card" style="text-align:center">${envelope('Nothing here yet')}
-       <p class="sub">No letters yet. Your first one takes a few minutes.</p></div>`}
+       <p class="sub" style="text-align:center">No letters yet. Your first one takes a few minutes.</p></div>`}</div>
     <a class="btn" href="#/write">Write a letter</a>
     ${me.admin ? '<p class="note"><a href="#/admin">Admin: stats, accounts &amp; reports</a></p>' : ''}
-    <p class="note"><a href="#/privacy">Privacy</a> · <a href="#" id="delacct">Delete account</a></p></div>`;
+    <p class="note"><a href="#/privacy">Privacy</a> · <a href="#" id="delacct">Delete account</a> · <a href="#" id="out">Log out</a></p></div>`;
+  const applyFilter=()=>{const f=document.querySelector('.chip.on')?.dataset.f||'all',q=($('#lsearch')?.value||'').toLowerCase();
+    document.querySelectorAll('.letter-card').forEach(c=>{c.style.display=((f==='all'||c.dataset.status===f)&&c.dataset.name.includes(q))?'':'none';});};
+  document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c));applyFilter();});
+  if($('#lsearch'))$('#lsearch').oninput=applyFilter;
   app.insertAdjacentHTML('beforeend',nav('letters'));document.querySelectorAll('.letter-card').forEach(c => c.onclick = () => location.hash = '#/edit/' + c.dataset.id);
   $('#out').onclick = async () => { await api('auth/logout', { method: 'POST' }); me = null; location.hash = '#/'; };
   $('#delacct').onclick = async e => { e.preventDefault();
@@ -261,7 +271,10 @@ async function editor(letterId) {
     if ($('#saved')) $('#saved').textContent = 'Saving…'; };
 
   function draw() {
-    const head = `${homeBtn(me?'#/home':'#/')}<p class="eyebrow">Step ${step+1} of 5 · ${steps[step]}</p>
+    const titles=['Create letter','Write your letter','Photos & notes','Preview as recipient','Publish & share'];
+    const head = `${homeBtn(me?'#/home':'#/')}<h2 class="page-title">${titles[step]}</h2>
+      <p class="sub">${['Pick who it is for — add magic below','Dear words, in your voice','Optional Polaroids with notes','Exactly what they will open','One private link, sealed'][step]}</p>
+      <p class="eyebrow" style="margin-top:14px">Step ${step+1} of 5 · ${steps[step]}</p>
       <div class="progress">${steps.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>`;
     let bodyHtml = '';
     if (step === 0) bodyHtml = `<h2>Who is it for?</h2><div class="card">
@@ -272,7 +285,10 @@ async function editor(letterId) {
       <label>Optional 4-digit PIN ${letter.hasPin ? '(one is set — type a new one to change)' : ''}</label>
       <input id="pin" inputmode="numeric" maxlength="4" placeholder="Leave blank for no PIN">
       <label>Opening style</label><div class="style-grid">${[['wax','Classic wax seal'],['trifold','Old tri-fold'],['scroll','Scroll parchment'],['modern','Modern black']].map(([v,l])=>`<button type="button" class="style-opt ${(letter.openingStyle||'wax')===v?'on':''}" data-style="${v}">${l}</button>`).join('')}</div>
-      <label class="check"><input type="checkbox" id="reply-enabled" ${letter.replyEnabled===false?'':'checked'}> Let them reply with a letter (same link, lands in your inbox)</label></div>`;
+      </div><h3 class="sec-title">Make it special</h3>
+      <label class="special-row"><span>↩</span><span class="lc-main"><strong>Reply enabled</strong><span class="lc-meta">They can write back to you — same link, lands in your inbox</span></span>
+      <input type="checkbox" class="switch" id="reply-enabled" ${letter.replyEnabled===false?'':'checked'}></label>
+      <div class="special-row"><span>▦</span><span class="lc-main"><strong>Opening style</strong><span class="lc-meta">Wax, old tri-fold, scroll or modern — picked above</span></span></div>`;
     if (step === 1) bodyHtml = `<h2>Write your letter</h2><p class="note" id="saved">${me?'✓ Saved':'Draft saved on this device'}</p>
       <div class="card ai-card"><strong>✦ Draft with AI</strong>
       <p class="note" style="text-align:left">Tell us who it is for and we will draft it. You can edit every word.
@@ -325,7 +341,7 @@ async function editor(letterId) {
         : step===2 ? ((letter.photos||[]).length === 0 ? 'Skip photos — continue →'
           : `Continue with ${(letter.photos||[]).length} photo${(letter.photos||[]).length===1?'':'s'} →`)
         : 'Continue →'}</button>`:''}
-      </div><p class="note"><a href="#/${me?'dashboard':''}">${me?'My letters':'Home'}</a></p></div>`;
+      </div><p class="note"><a href="#/${me?'dashboard':''}">${me?'My letters':'Home'}</a></p></div>${me?nav('create'):''}`;
     app.querySelectorAll('input,textarea').forEach(el => el.oninput = autosave);
     document.querySelectorAll('[data-style]').forEach(b=>b.onclick=()=>{letter.openingStyle=b.dataset.style;
       document.querySelectorAll('[data-style]').forEach(x=>x.classList.toggle('on',x===b));autosave();});
@@ -503,7 +519,7 @@ function privacy() {
      ['Analytics','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total — no IP address, device details, email or letter content is stored for analytics.'],
      ['Deletion','Delete a letter or your whole account any time — photos and links are removed with it.']]
     .map(([t,b])=>`<div class="card"><strong>${t}</strong><p class="sub" style="text-align:left">${b}</p></div>`).join('')}
-  <a class="btn ghost" href="#/">Back</a></div>`;
+  <a class="btn ghost" href="#/">Back</a></div>${me?nav('profile'):''}`;
 }
 
 /* admin stats + accounts + reports (counts and account details only,
@@ -594,7 +610,8 @@ async function recipient(token) {
   $('#open').onclick = attemptOpen;
 }
 function showLetter(token, d) { // R4
-  app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">For ${esc(d.recipient)} · December 2026</p>
+  app.innerHTML = `<div class="fade">${homeBtn()}<h2 class="page-title">A letter for you</h2>
+    <p class="sub">For ${esc(d.recipient)} · December 2026</p>
     <div class="paper paper-${d.openingStyle||'wax'}"><div class="greet">${esc(d.greeting)}</div>\n${esc(d.body)}\n<div class="sig">${esc(d.signature)}</div></div>
     ${d.photos.length ? '<button class="btn" id="photos" style="margin-top:18px">See the photos →</button>'
                       : '<button class="btn" id="done" style="margin-top:18px">Seal it back</button>'}</div>`;
@@ -602,7 +619,7 @@ function showLetter(token, d) { // R4
   ($('#photos') || $('#done')).onclick = go;
   if(d.replyEnabled!==false){const b=document.createElement('button');b.className='btn ghost';b.style.marginTop='10px';
    b.textContent='Reply with a letter ↩';b.onclick=()=>replyComposer(token,d);app.querySelector('.fade').appendChild(b);
-   const n=document.createElement('p');n.className='note';n.textContent='Same link — your reply lands in their inbox.';app.querySelector('.fade').appendChild(n);}
+   const n=document.createElement('p');n.className='reply-note';n.innerHTML='↩ Replies are open — write back on this same link, no new link needed. Your reply lands in their inbox.';app.querySelector('.fade').appendChild(n);}
 }
 function showBoard(token, d) { // R5 + R6
   app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">The photo board</p><h2>Tap a photo to flip it</h2>
@@ -660,22 +677,28 @@ function replyComposer(token,d){
 }
 
 /* ===== App update: bottom nav, inbox, business, guide, opening styles ===== */
-const NAV=[['home','⌂','Home','#/home'],['letters','✉','Letters','#/dashboard'],['create','＋','Create','#/write'],['photos','▦','Photos','#/photos'],['profile','◉','Profile','#/profile']];
+const NAV=[['home','⌂','Home','#/home'],['letters','✉','Letters','#/dashboard'],['create','＋','Create','#/write'],['business','▦','Business','#/business'],['profile','◉','Profile','#/profile']];
 function nav(active){ if(!me||isRecipientRoute())return '';
- return `<nav class="bottom-nav">${NAV.map(([k,i,l,h])=>`<a class="${k===active?'on':''}" href="${h}"><span>${i}</span>${l}</a>`).join('')}</nav>
- <div class="app-links"><a href="#/inbox">Inbox</a><a href="#/business">Business</a><a href="#" id="guide-link">Guide</a></div>`;}
+ return `<nav class="bottom-nav">${NAV.map(([k,i,l,h])=>`<a class="${k===active?'on':''} ${k==='create'?'create-tab':''}" href="${h}"><span>${i}</span>${l}</a>`).join('')}</nav>`;}
 function shell(active,html){app.innerHTML=`<div class="fade">${html}</div>${nav(active)}`;
  const g=$('#guide-link'); if(g)g.onclick=e=>{e.preventDefault();startGuide(0);};}
 async function home(){
  if(!me){landing();return;}
  app.innerHTML='<p class="sub">Loading…</p>';
  const [{letters},{notifications}]=await Promise.all([api('letters'),api('inbox').catch(()=>({notifications:[]}))]);
- shell('home',`<p class="eyebrow">End-of-year letters</p><h1>Good evening${me.name?', '+esc(me.name.split(' ')[0]):''}.</h1>
- <p class="sub">Something arrived in the post — or write one that will.</p>${envelope('Sealed with care')}
- <a class="btn" href="#/write">Create a letter</a>
- <div class="card"><strong>Continue</strong><p class="sub" style="text-align:left">${letters.length?esc(letters[0].recipient||'Untitled')+' · '+esc(letters[0].status):'No letters yet.'}</p>
- <a href="#/dashboard">My letters →</a> · <a href="#/inbox">Inbox ${notifications.length?'('+notifications.length+')':''}</a></div>
- <div class="card"><strong>For business owners</strong><p class="sub" style="text-align:left">Appreciate customers with branded letters. 10 free sends a month.</p><a href="#/business">Business templates →</a></div>`);
+ shell('home',`<div class="top-row"><div><h2 class="page-title">Good evening${me.name?', '+esc(me.name.split(' ')[0]):''},</h2>
+ <p class="sub">${letters.length} letter${letters.length===1?'':'s'} in the post ✉</p></div><a class="heart" href="#/inbox" aria-label="Inbox">♡${notifications.length?'<i></i>':''}</a></div>
+ <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
+ <p class="hero-title">Something arrived<br>in the post.</p>
+ <a class="btn small" href="#/dashboard">Open letter →</a></div>
+ <div class="hero-env">${envelope('')}</div></div>
+ <div class="sec-row"><h3>Continue writing</h3><a href="#/dashboard">See all</a></div>
+ ${letters.length?letters.slice(0,3).map(l=>`<a class="card row-card" href="#/edit/${l.id}"><span class="seal-ava">✦</span>
+   <span class="lc-main"><strong>For ${esc(l.recipient||'Untitled')}</strong><span class="lc-meta">${esc(l.status)}${(l.photos||[]).length?' · photos added':''}</span></span><span class="chev">›</span></a>`).join('')
+ :'<div class="card"><p class="sub">No letters yet.</p><a href="#/write">Create your first →</a></div>'}
+ <a class="prompt-card" href="#/write"><p class="eyebrow">✦ Today's prompt</p>
+ <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></a>
+ <div class="card"><strong>For business owners</strong><p class="sub">Appreciate customers with branded letters. 10 free sends a month.</p><a href="#/business">Business templates →</a></div>`);
  maybeGuide();
 }
 async function photosPage(){ if(!me)return location.hash='#/auth';
@@ -684,11 +707,17 @@ async function photosPage(){ if(!me)return location.hash='#/auth';
  ${all.length?`<div class="board">${all.map(p=>`<figure class="polaroid"><img loading="lazy" src="/api/photo-owner?letter=${p.letter.id}&photo=${p.id}"><figcaption>${esc(p.caption||p.letter.recipient||'')}</figcaption></figure>`).join('')}</div>`
  :'<div class="card"><p class="sub">No photos yet. Add up to five to a letter.</p><a class="btn" href="#/write">Create a letter</a></div>'}`);}
 function profile(){ if(!me)return location.hash='#/auth';
- shell('profile',`<p class="eyebrow">Profile</p><h2>${esc(me.name||me.email)}</h2><p class="sub">${esc(me.email)}</p>
- <div class="card"><p><a href="#/inbox">Replies inbox</a></p><p><a href="#/business">Business templates</a></p>
- <p><a href="#/dashboard">My letters</a></p>${me.admin?'<p><a href="#/admin">Admin</a></p>':''}
- <p><a href="#" id="tour">Replay first-time guide</a></p></div>
- <button class="btn ghost" id="out2">Log out</button>
+ shell('profile',`<h2 class="page-title">Profile</h2><p class="sub">Your letters, your rules</p>
+ <div class="card profile-card"><span class="avatar">${esc((me.name||me.email||'H')[0].toUpperCase())}</span>
+ <div><strong>${esc(me.name||me.email)}</strong><p class="lc-meta">${esc(me.email)}</p></div></div>
+ <div class="menu-card">
+ <a href="#/dashboard"><span>✉</span>My letters &amp; drafts<b>›</b></a>
+ <a href="#/inbox"><span>♡</span>Replies inbox<b>›</b></a>
+ <a href="#/business"><span>▦</span>Business templates<b>›</b></a>
+ <a href="#/photos"><span>▧</span>Photo boards<b>›</b></a>
+ ${me.admin?'<a href="#/admin"><span>✦</span>Admin<b>›</b></a>':''}
+ <a href="#" id="tour"><span>◎</span>Replay first-time guide<b>›</b></a></div>
+ <button class="btn ghost" id="out2">Sign out</button>
  <p class="note"><a href="#" id="delacct2">Delete account</a></p>`);
  $('#tour').onclick=e=>{e.preventDefault();startGuide(0);};
  $('#out2').onclick=async()=>{await api('auth/logout',{method:'POST'});me=null;location.hash='#/';};
@@ -696,12 +725,12 @@ function profile(){ if(!me)return location.hash='#/auth';
 async function inbox(){ if(!me)return location.hash='#/auth';
  app.innerHTML='<p class="sub">Loading inbox…</p>';
  const {threads,notifications}=await api('inbox');
- shell('letters',`${homeBtn('#/home')}<p class="eyebrow">Inbox</p><h2>Replies, right under yours</h2>
- ${notifications.length?`<div class="card"><strong>Notifications</strong>${notifications.slice(0,8).map(n=>`<p class="sub" style="text-align:left">${n.type==='reply'?'↩':'✉'} ${esc(n.text)} · ${new Date(n.at).toLocaleDateString()}</p>`).join('')}</div>`:''}
+ shell('letters',`${homeBtn('#/home')}<h2 class="page-title">Inbox</h2><p class="sub">${threads.length} thread${threads.length===1?'':'s'} · replies, right under yours</p>
+ ${notifications.length?notifications.slice(0,8).map(n=>`<div class="card notif-card"><span class="seal-ava">${n.type==='reply'?'↩':'✉'}</span><div><strong>${esc(n.text)}</strong><p class="lc-meta">${new Date(n.at).toLocaleDateString()}</p></div><i class="dot"></i></div>`).join(''):''}
  ${threads.length?threads.map(t=>`<div class="card thread"><strong>${esc(t.letter.recipient||'Letter')}</strong>
  <span class="pill ${t.letter.status}">${t.letter.status}</span>
  <div class="paper mini"><div class="greet">${esc(t.letter.greeting||'')}</div>${esc(t.letter.body||'')}<div class="sig">${esc(t.letter.signature||'')}</div></div>
- ${t.replies.length?t.replies.map(r=>`<div class="reply-card"><p class="eyebrow" style="text-align:left">Reply · ${esc(r.fromName)} · ${new Date(r.createdAt).toLocaleString()}</p>
+ ${t.replies.length?t.replies.map(r=>`<div class="reply-card"><p class="eyebrow" style="text-align:left">✦ ${esc(r.fromName)} replied · ${new Date(r.createdAt).toLocaleString()}</p>
  <div class="paper mini"><div class="greet">${esc(r.greeting)}</div>${esc(r.body)}<div class="sig">${esc(r.signature)}</div></div></div>`).join('')
  :'<p class="note">No reply yet. Replies on the same link land here.</p>'}</div>`).join('')
  :'<div class="card"><p class="sub">No letters yet.</p><a class="btn" href="#/write">Write a letter</a></div>'}`);}
@@ -714,11 +743,14 @@ function startGuide(i){
  document.querySelector('.guide-overlay')?.remove();
  const [title,body]=GUIDE[i];
  const o=document.createElement('div');o.className='guide-overlay';
- o.innerHTML=`<div class="guide-card" role="dialog" aria-modal="true"><p class="eyebrow">First-time guide · Step ${i+1} of 7</p>
- <div class="guide-spot">✦</div><h2>${esc(title)}</h2><p class="sub">${esc(body)}</p>
- <p class="dots">${GUIDE.map((_,j)=>j===i?'●':'○').join('')}</p>
- <div class="row"><button class="btn ghost" id="g-skip">Skip tour</button>
- <button class="btn" id="g-next">${i===6?'Start creating →':'Next'}</button></div></div>`;
+ const spots=['Create a letter','Recipient name · Amara','Draft with AI','Add photos (0–5)','Seal & share link →','↩ Amara replied to you','Business templates'];
+ o.innerHTML=`<div class="guide-wrap" role="dialog" aria-modal="true">
+ <div class="guide-spotlight">${spots[i]}</div><div class="guide-arrow">▲</div>
+ <div class="guide-card"><p class="eyebrow">Step ${i+1} of 7</p>
+ <h2>${esc(title)}</h2><p class="sub">${esc(body)}</p>
+ <p class="dots">${GUIDE.map((_,j)=>`<i class="${j===i?'on':''}"></i>`).join('')}</p></div>
+ <div class="row guide-btns"><button class="btn ghost" id="g-skip">Skip tour</button>
+ <button class="btn" id="g-next">${i===6?'Start creating →':'Next →'}</button></div></div>`;
  document.body.appendChild(o);
  const done=()=>{localStorage.setItem('guide-done','1');o.remove();};
  o.querySelector('#g-skip').onclick=done;
@@ -728,11 +760,11 @@ async function business(){ if(!me)return location.hash='#/auth';
  app.innerHTML='<p class="sub">Loading business…</p>';
  const [{templates},dash]=await Promise.all([api('business/templates'),api('business/dashboard')]);
  const q=dash.quota;
- shell('profile',`<p class="eyebrow">Business</p><h2>Appreciate customers</h2>
+ shell('business',`<p class="eyebrow">For business</p><h2 class="page-title">Appreciate customers</h2><p class="sub">Sealed letters your customers actually open.</p><div class="chips"><span class="chip on">All</span><span class="chip">Thank you</span><span class="chip">Seasonal</span><span class="chip">Loyalty</span></div>
  <div class="card quota"><strong>Free plan · ${q.used}/${q.limit} sends used · ${q.remaining} left</strong>
  <div class="bar"><i style="width:${q.used/q.limit*100}%"></i></div>
  <p class="note">Resets ${new Date(q.resetsAt).toLocaleDateString()} · Upgrade for more</p></div>
- <div class="tpl-grid">${templates.map((t,i)=>`<button class="tpl ${i===0?'on':''}" data-t="${t.id}"><strong>${esc(t.name)}</strong><span>${esc(t.body.slice(0,70))}…</span></button>`).join('')}</div>
+ <div class="tpl-grid">${templates.map((t,i)=>`<button class="tpl ${i===0?'on':''}" data-t="${t.id}"><span class="tpl-thumb"><i style="background:${['#6d1220','#14532d','#b07d2b','#0f766e','#6b21a8','#1e3a5f'][i%6]}"></i></span><strong>${esc(t.name)}</strong><span>${esc(t.body.slice(0,46))}…</span></button>`).join('')}</div>
  <div class="card"><label>Business name</label><input id="b-name" placeholder="e.g. Iconic Kreation">
  <label>Brand colour</label><input id="b-color" type="color" value="#6d1220">
  <label>Thank-you offer (optional)</label><input id="b-offer" placeholder="e.g. 10% off your next visit">
@@ -743,7 +775,9 @@ async function business(){ if(!me)return location.hash='#/auth';
  <p class="err" id="b-err"></p><div id="b-result"></div>
  <button class="btn" id="b-send">Seal &amp; send</button>
  <p class="note">Each customer counts as 1 of your 10 free monthly sends. Batches over your remaining sends are rejected whole — no partial sends.</p></div>
- <div class="card"><strong>Dashboard</strong><p class="sub" style="text-align:left">${dash.stats.sent} sent · ${dash.stats.opened} opened · ${dash.stats.replied} replied</p>
+ <p class="eyebrow" style="margin-top:22px">Business dashboard</p><h2 class="page-title">Campaign results</h2>
+ <div class="stat-row"><div class="stat"><strong>${dash.stats.sent}</strong><span>Sent</span></div><div class="stat"><strong>${dash.stats.opened}</strong><span>Opened</span></div><div class="stat"><strong>${dash.stats.replied}</strong><span>Replied</span></div></div>
+ <div class="card"><strong>Recent activity</strong>
  ${dash.campaigns.map(c=>`<p class="note" style="text-align:left">${esc(c.businessName)} · ${esc(c.template.name)} · ${c.customerCount} customer${c.customerCount===1?'':'s'} · ${new Date(c.createdAt).toLocaleDateString()}</p>`).join('')||'<p class="note">No campaigns yet.</p>'}</div>`);
  let tpl=templates[0];
  document.querySelectorAll('.tpl').forEach(el=>el.onclick=()=>{document.querySelectorAll('.tpl').forEach(x=>x.classList.remove('on'));el.classList.add('on');tpl=templates.find(t=>t.id===el.dataset.t);});
