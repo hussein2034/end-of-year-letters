@@ -88,10 +88,11 @@ async function api(path, opts = {}) {
 }
 const envelope = (label='',style='wax') => `<div class="env-wrap style-${style}"><div class="envelope env-${style}" id="env">
   <div class="letter-in"></div><div class="flap"></div><div class="seal">✦</div></div>${label ? `<p class="env-caption">${esc(label)}</p>` : ''}</div>`;
+const homeBtn=(href='/')=>`<p class="home-row"><a class="home-link" href="${href}">← Home</a></p>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function recipientShell() {
-  app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
+  app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">A letter for you</p>
     <h1>Something arrived in the post.</h1>
     <p class="sub">Enter your name to break the seal.</p>
     ${envelope('Sealed')}
@@ -260,7 +261,7 @@ async function editor(letterId) {
     if ($('#saved')) $('#saved').textContent = 'Saving…'; };
 
   function draw() {
-    const head = `<p class="eyebrow">Step ${step+1} of 5 · ${steps[step]}</p>
+    const head = `${homeBtn(me?'#/home':'#/')}<p class="eyebrow">Step ${step+1} of 5 · ${steps[step]}</p>
       <div class="progress">${steps.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>`;
     let bodyHtml = '';
     if (step === 0) bodyHtml = `<h2>Who is it for?</h2><div class="card">
@@ -593,7 +594,7 @@ async function recipient(token) {
   $('#open').onclick = attemptOpen;
 }
 function showLetter(token, d) { // R4
-  app.innerHTML = `<div class="fade"><p class="eyebrow">For ${esc(d.recipient)} · December 2026</p>
+  app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">For ${esc(d.recipient)} · December 2026</p>
     <div class="paper paper-${d.openingStyle||'wax'}"><div class="greet">${esc(d.greeting)}</div>\n${esc(d.body)}\n<div class="sig">${esc(d.signature)}</div></div>
     ${d.photos.length ? '<button class="btn" id="photos" style="margin-top:18px">See the photos →</button>'
                       : '<button class="btn" id="done" style="margin-top:18px">Seal it back</button>'}</div>`;
@@ -604,7 +605,7 @@ function showLetter(token, d) { // R4
    const n=document.createElement('p');n.className='note';n.textContent='Same link — your reply lands in their inbox.';app.querySelector('.fade').appendChild(n);}
 }
 function showBoard(token, d) { // R5 + R6
-  app.innerHTML = `<div class="fade"><p class="eyebrow">The photo board</p><h2>Tap a photo to flip it</h2>
+  app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">The photo board</p><h2>Tap a photo to flip it</h2>
     <div class="board">${d.photos.map((p,i)=>`<figure class="polaroid" data-i="${i}" style="animation-delay:${i*120}ms">
       <img src="${p.url}" alt="" loading="lazy" decoding="async"><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>
     <button class="btn" id="done">Seal it back</button></div>`;
@@ -626,7 +627,7 @@ function flipPhoto(token, d, i) {
   if ($('#done')) $('#done').onclick = () => showEnd(token, d);
 }
 function showEnd(token, d) { // R7
-  app.innerHTML = `<div class="fade"><p class="eyebrow">Sealed again</p><h2>Kept somewhere safe.</h2>
+  app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">Sealed again</p><h2>Kept somewhere safe.</h2>
     ${envelope('For ' + d.recipient)}
     <button class="btn" id="replay">Replay</button>
     <a class="btn ghost" href="#/write" style="margin-top:10px">Write your own letter</a>
@@ -695,7 +696,7 @@ function profile(){ if(!me)return location.hash='#/auth';
 async function inbox(){ if(!me)return location.hash='#/auth';
  app.innerHTML='<p class="sub">Loading inbox…</p>';
  const {threads,notifications}=await api('inbox');
- shell('letters',`<p class="eyebrow">Inbox</p><h2>Replies, right under yours</h2>
+ shell('letters',`${homeBtn('#/home')}<p class="eyebrow">Inbox</p><h2>Replies, right under yours</h2>
  ${notifications.length?`<div class="card"><strong>Notifications</strong>${notifications.slice(0,8).map(n=>`<p class="sub" style="text-align:left">${n.type==='reply'?'↩':'✉'} ${esc(n.text)} · ${new Date(n.at).toLocaleDateString()}</p>`).join('')}</div>`:''}
  ${threads.length?threads.map(t=>`<div class="card thread"><strong>${esc(t.letter.recipient||'Letter')}</strong>
  <span class="pill ${t.letter.status}">${t.letter.status}</span>

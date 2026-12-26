@@ -101,3 +101,4 @@ body.maintenance-open{overflow:hidden}
 .paper-scroll{background:radial-gradient(400px 200px at 50% 0,rgba(160,110,50,.18),transparent),linear-gradient(90deg,#dcc08d,#f3e3bd 12%,#fff3d6 50%,#f3e3bd 88%,#dcc08d);border-radius:8px}
 .paper-modern{background:#fffdf7;box-shadow:0 24px 50px rgba(0,0,0,.18)}
 @media(max-width:520px){.tpl-grid{grid-template-columns:1fr 1fr}.bottom-nav a{font-size:10px}}
+.home-row{text-align:left;margin:0 0 14px}.home-link{display:inline-block;padding:10px 18px;border:1.5px solid var(--line);border-radius:999px;background:var(--paper);color:var(--burgundy);font-weight:700;font-size:14px;text-decoration:none;box-shadow:0 6px 16px rgba(90,60,20,.10)}
