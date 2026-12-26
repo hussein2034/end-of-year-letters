@@ -15,8 +15,13 @@ Design: Figma Stage 1 (approved) — https://www.figma.com/design/fGjIRI6OiVnN5N
 - **API:** one Vercel serverless function (`api/app.js`). All authorization is
   server-side: every letter/photo request checks ownership; recipient content
   is sent only after the server verifies normalized name/nickname + PIN.
-- **Storage:** Vercel Blob **private** store (users, letters, token index,
-  reports, photos as private blobs). Passwords and PINs are scrypt-hashed.
+- **Storage:** Supabase private `letters_store` table via service role
+  (`supabase/letters-store.sql`, RLS deny-all) when `SUPABASE_URL` +
+  `SUPABASE_SERVICE_ROLE_KEY` are set; otherwise legacy Vercel Blob
+  private store. NOTE 2026-12-26: Blob store `letters-private` hit the
+  Hobby quota and is suspended (`limits-exceeded-suspended`), which took
+  recipient links offline — Supabase env vars restore service; existing
+  Blob data is inaccessible until the block lifts (~30 days / Pro). Passwords and PINs are scrypt-hashed.
   Publish tokens are 256-bit random, stored only as SHA-256 hashes.
   Recipient photo URLs are HMAC-signed and expire in 1 hour.
   5 wrong unlock tries lock a letter for 15 minutes.
