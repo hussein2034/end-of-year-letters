@@ -992,7 +992,12 @@ module.exports = async (req, res) => {
           photos: mine.reduce((n, l) => n + (l.photos || []).length, 0),
           indexEntries: idxPaths.filter(p => !p.endsWith('.backfilled.json')).length,
           marker: idxPaths.some(p => p.endsWith('.backfilled.json')),
-          campaigns: campaigns.filter(x => x.ownerId === o).length });
+          campaigns: campaigns.filter(x => x.ownerId === o).length,
+          campaignNames: campaigns.filter(x => x.ownerId === o)
+            .map(x => String(x.businessName || '').slice(0, 40)),
+          createdTimes: mine.map(l => l.createdAt).sort((a, b) => a - b),
+          styles: mine.reduce((m, l) => { const s = l.openingStyle || '?';
+            m[s] = (m[s] || 0) + 1; return m; }, {}) });
       }
       const adminClaims = (await Promise.all(
         (await store.list(`user-claims/${sha(ADMIN_EMAIL)}/`)).map(p => store.getJSON(p))))
