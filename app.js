@@ -170,6 +170,25 @@ function wireHeroCycle(){
   if(label) label.textContent=OPENING_STYLES[idx].name;
  },3000);
 }
+/* Day greeting in the viewer's own timezone (Intl local hour) */
+function timeGreeting(date=new Date(),timeZone){
+ const opts={hour:'numeric',hourCycle:'h23'};
+ if(timeZone) opts.timeZone=timeZone;
+ const hour=parseInt(new Intl.DateTimeFormat('en-GB',opts).format(date),10)%24;
+ if(hour>=5&&hour<12) return 'Good morning';
+ if(hour>=12&&hour<17) return 'Good afternoon';
+ return 'Good evening';
+}
+let greetingTimer=null;
+function stopGreetingTimer(){if(greetingTimer){clearInterval(greetingTimer);greetingTimer=null;}}
+function wireGreeting(){
+ stopGreetingTimer();
+ const el=document.querySelector('[data-day-greeting]');
+ if(!el) return;
+ const update=()=>{const g=timeGreeting();if(el.textContent!==g)el.textContent=g;};
+ update();
+ greetingTimer=setInterval(()=>{if(!el.isConnected){stopGreetingTimer();return;}update();},30000);
+}
 const homeBtn=(href='/')=>`<p class="home-row"><a class="home-link" href="${href}">← Home</a></p>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -221,7 +240,7 @@ const cleanToken = raw => {
   return m ? m[0] : t.trim();
 };
 function route() {
-  stopHeroCycle();
+  stopHeroCycle(); stopGreetingTimer();
   const pathMatch = location.pathname.match(/^\/l\/([^/?#]+)/);
   const q = new URLSearchParams(location.search);
   if (pathMatch) { recipient(cleanToken(pathMatch[1])); scrollTo(0, 0); return; }
@@ -769,7 +788,7 @@ async function home(){
  if(!me){landing();return;}
  app.innerHTML='<p class="sub">Loading…</p>';
  const [{letters},{notifications}]=await Promise.all([api('letters'),api('inbox').catch(()=>({notifications:[]}))]);
- shell('home',`<div class="top-row"><div><h2 class="page-title">Good evening${me.name?', '+esc(me.name.split(' ')[0]):''},</h2>
+ shell('home',`<div class="top-row"><div><h2 class="page-title"><span data-day-greeting>${timeGreeting()}</span>${me.name?', '+esc(me.name.split(' ')[0]):''},</h2>
  <p class="sub">${letters.length} letter${letters.length===1?'':'s'} in the post ✉</p></div><a class="heart" href="#/inbox" aria-label="Inbox">♡${notifications.length?'<i></i>':''}</a></div>
  <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
  <p class="hero-title">Something arrived<br>in the post.</p>
@@ -782,7 +801,7 @@ async function home(){
  <a class="prompt-card" href="#/write"><p class="eyebrow">✦ Today's prompt</p>
  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></a>
  <div class="card"><strong>For business owners</strong><p class="sub">Appreciate customers with branded letters. 10 free sends a month.</p><a href="#/business">Business templates →</a></div>`);
- wireHeroCycle();
+ wireHeroCycle(); wireGreeting();
  maybeGuide();
 }
 async function photosPage(){ if(!me)return location.hash='#/auth';
