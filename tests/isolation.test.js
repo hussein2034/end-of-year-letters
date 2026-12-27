@@ -78,7 +78,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
   // delete letter kills link; delete account works
   check('A deletes letter', (await call('DELETE', `/api/letters/${lid}`, { cookie: A.cookie })).status === 200);
-  check('link dead after delete', (await call('GET', `/api/open/${token}`)).status === 404);
+  check('link dead after delete (410 tombstone)', (await call('GET', `/api/open/${token}`)).status === 410);
   check('B deletes account', (await call('POST', '/api/auth/delete-account', { cookie: B.cookie, body: { confirm: 'DELETE' } })).status === 200);
   check('B cannot log in after delete',
     (await call('POST', '/api/auth/login', { body: { email: 'b@test.dev', password: 'password-b1' } })).status === 401);
