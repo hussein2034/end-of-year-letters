@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228c';
+const PLUS_V='20261228d';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -283,9 +283,8 @@ function stopHeroCycle(){
  if(heroCycleObserver){heroCycleObserver.disconnect();heroCycleObserver=null;}
 }
 function heroCycle(){
- // Defer 96KB-gzip artwork until idle so it never competes with boot/fonts.
- if(window.requestIdleCallback) requestIdleCallback(()=>loadOpeningAssets(),{timeout:1800});
- else setTimeout(loadOpeningAssets,900);
+ // Artwork load is scheduled idle in wireHeroCycle (96KB gzip must not
+ // compete with boot/fonts).
  return `<div class="hero-cycle" data-hero-cycle data-style="wax" role="img"
    aria-label="Four opening styles: Classic wax, Old tri-fold, Scroll and Modern black">
   ${OPENING_STYLES.map((x,i)=>`<img class="hero-cycle-img${i===0?' on':''}" data-hero-img="${x.id}"
@@ -305,7 +304,12 @@ function wireHeroCycle(){
  const ready=img=>!!img&&img.complete&&img.naturalWidth>0;
  const markReady=()=>{if(ready(imgs[0]))root.classList.add('is-ready');};
  imgs.forEach(img=>img.addEventListener('load',markReady));
- loadOpeningAssets().then(()=>{fillOpeningAssets();markReady();});
+ // Idle-load artwork; calling loadOpeningAssets() here directly defeated
+ // the deferral and put 96KB gzip back on the critical path.
+ const loadArt=()=>loadOpeningAssets().then(()=>{fillOpeningAssets();markReady();});
+ if(window.OPENING_ASSETS) loadArt();
+ else if(window.requestIdleCallback) requestIdleCallback(loadArt,{timeout:1800});
+ else setTimeout(loadArt,900);
  markReady();
  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return; // static first style
  let idx=0, onscreen=true;
@@ -507,8 +511,8 @@ async function editor(letterId) {
   if (letterId) {
     if (!me) return location.hash = '#/auth';
     skeleton('editor');
-    letter = (await api('letters')).letters.find(l => l.id === letterId);
-    if (!letter) return location.hash = '#/dashboard';
+    try { letter = (await api('letters/' + encodeURIComponent(letterId))).letter; }
+    catch (e) { if (e.status === 404) return location.hash = '#/dashboard'; throw e; }
   } else {
     letter = JSON.parse(localStorage.getItem('draft') || 'null') ||
       { recipient:'', nicknames:[], greeting:'', body:'', signature:'', photos:[] };
@@ -1126,9 +1130,9 @@ function shell(active,html){app.innerHTML=`<div class="fade">${html}</div>${nav(
 async function home(){
  if(!me){landing();return;}
  skeleton('home','home');
- const [{letters},{notifications}]=await Promise.all([api('letters'),api('inbox').catch(()=>({notifications:[]}))]);
+ const [{letters},{unread}]=await Promise.all([api('letters'),api('notifications').catch(()=>({unread:0}))]); // inbox scan (all letters+replies) was only for this dot
  shell('home',`<div class="top-row"><div><h2 class="page-title"><span data-day-greeting>${timeGreeting()}</span>${me.name?', '+esc(me.name.split(' ')[0]):''},</h2>
- <p class="sub">${letters.length} letter${letters.length===1?'':'s'} in the post ✉</p></div><a class="heart" href="#/inbox" aria-label="Inbox">♡${notifications.length?'<i></i>':''}</a></div>
+ <p class="sub">${letters.length} letter${letters.length===1?'':'s'} in the post ✉</p></div><a class="heart" href="#/inbox" aria-label="Inbox">♡${unread?'<i></i>':''}</a></div>
  <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
  <p class="hero-title">Something arrived<br>in the post.</p>
  <a class="btn small" href="#/dashboard">Open letter →</a></div>

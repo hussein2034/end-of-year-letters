@@ -631,6 +631,10 @@ module.exports = async (req, res) => {
       return send(res, 200, { letter: publicLetter(letter) });
     }
     const lm = /^letters\/([\w-]+)$/.exec(route);
+    if (lm && method === 'GET') {
+      const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
+      return send(res, 200, { letter: publicLetter(ctx.letter) });
+    }
     if (lm && method === 'PUT') {
       const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
       const b = await readBody(req);
@@ -1042,14 +1046,12 @@ module.exports = async (req, res) => {
       if (q.length < 2) return send(res, 200, { users: [] });
       const paths = (await store.list('usernames/'))
         .filter(x => x.slice(10, -5).startsWith(q)).slice(0, 50);
-      const users = [];
-      for (const x of paths) {
-        const rec = await store.getJSON(x); if (!rec) continue;
+      const found = await Promise.all(paths.map(async x => {
+        const rec = await store.getJSON(x); if (!rec || rec.uid === u.uid) return null;
         const prof = await store.getJSON(profilePath(rec.uid));
-        if (!prof || prof.visibility !== 'public' || rec.uid === u.uid) continue;
-        users.push(publicProfile(prof));
-        if (users.length >= 10) break;
-      }
+        return prof && prof.visibility === 'public' ? publicProfile(prof) : null;
+      }));
+      const users = found.filter(Boolean).slice(0, 10);
       users.sort((a, b) => (a.username === q ? -1 : b.username === q ? 1 : 0));
       return send(res, 200, { users });
     }
@@ -1188,10 +1190,10 @@ module.exports = async (req, res) => {
     }
     if (route === 'notifications/read' && method === 'POST') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
-      for (const x of await store.list(`notifications/${u.uid}/`)) {
+      await Promise.all((await store.list(`notifications/${u.uid}/`)).map(async x => {
         const n = await store.getJSON(x);
         if (n && !n.read) { n.read = true; await store.putJSON(x, n); }
-      }
+      }));
       return send(res, 200, { ok: true });
     }
     if (route === 'cron/cleanup-photos' && (method === 'GET' || method === 'POST')) {

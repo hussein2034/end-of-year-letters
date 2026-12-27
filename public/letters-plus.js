@@ -61,11 +61,18 @@
     }
     function kick() { if (!spring.raf && !reduced.matches) spring.raf = requestAnimationFrame(step); }
     dock._kick = kick;
+    let glowRaf = 0, glowAt = null;
     main.addEventListener('pointermove', e => {
       const r = main.getBoundingClientRect();
-      dock.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
-      dock.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
-      dock.style.setProperty('--shx', ((e.clientX - r.left) / r.width - .5) * 10 + 'px');
+      // Glass glow vars repaint the blurred pill: coalesce to one per frame.
+      glowAt = { x: e.clientX, y: e.clientY, r };
+      if (!glowRaf) glowRaf = requestAnimationFrame(() => {
+        glowRaf = 0; if (!glowAt) return;
+        const { x, y, r: rr } = glowAt;
+        dock.style.setProperty('--mx', ((x - rr.left) / rr.width * 100) + '%');
+        dock.style.setProperty('--my', ((y - rr.top) / rr.height * 100) + '%');
+        dock.style.setProperty('--shx', ((x - rr.left) / rr.width - .5) * 10 + 'px');
+      });
       if (!pressing || !dragStart || reduced.matches) return;
       const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
       if (!dragging && Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.4) {
