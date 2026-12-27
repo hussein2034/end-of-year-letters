@@ -22,9 +22,9 @@ async function call(method, path, { cookie, body, ua } = {}) {
 (async () => {
   await new Promise(r => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../public/index.html', 'utf8');
   check('Vercel analytics script in page', html.includes('/_vercel/insights/script.js') && html.includes('/analytics.js'));
-  const ui = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const ui = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
   check('privacy mentions analytics', ui.includes('Vercel Web Analytics') && ui.includes('daily visit total'));
 
   const anon = await call('GET', '/api/admin/stats');

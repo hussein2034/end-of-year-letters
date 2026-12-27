@@ -3,8 +3,8 @@
 // `if(v&&!img.src)` fill never ran — Android showed a broken-image icon in a
 // beige box while the label kept cycling (27 Dec 2026 screenshot).
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
-const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+const src = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
+const css = fs.readFileSync(__dirname + '/../public/styles.css', 'utf8');
 let pass = 0, fail = 0;
 const check = (name, got, want) => {
   if (got === want) { pass++; console.log('PASS', name); }

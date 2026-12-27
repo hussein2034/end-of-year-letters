@@ -22,7 +22,7 @@ async function call(method, path, { cookie, body } = {}) {
 (async () => {
   await new Promise(r => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const ui = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const ui = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
   check('signup has optional name field', ui.includes('Your name (optional)'));
   check('privacy discloses admin account visibility',
     ui.includes('Admin & support') && ui.includes('admin can see account details'));

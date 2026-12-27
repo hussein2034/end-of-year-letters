@@ -73,7 +73,7 @@ const GH = { 'x-vercel-ip-country': 'GH', 'x-vercel-ip-country-region': 'Greater
   const users = fs.readdirSync(usersDir).map(f => fs.readFileSync(path.join(usersDir, f), 'utf8')).join('');
   check('user records have no location fields', !/Ilorin|Accra|country|city/i.test(users));
 
-  const ui = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const ui = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
   check('privacy explains aggregate locations', ui.includes('Analytics & locations') &&
     ui.includes('IP address and precise location are never stored'));
   check('admin UI labels since/no-backfill', ui.includes('cannot be backfilled'));

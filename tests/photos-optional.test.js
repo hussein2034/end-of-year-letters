@@ -21,7 +21,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 (async () => {
   await new Promise(r => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const ui = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const ui = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
   check('UI says photos optional + skip', ui.includes('Photos are optional') && ui.includes('Skip photos'));
   const A = await call('POST', '/api/auth/signup', { body: { email: 'photos@test.dev', password: 'password-p1' } });
   for (const count of [0, 1, 5]) {

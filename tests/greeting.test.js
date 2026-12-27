@@ -1,6 +1,6 @@
 // Greeting follows the viewer's local hour (Intl), not a fixed "Good evening".
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
 const m = src.match(/function timeGreeting[\s\S]*?\n}\n/);
 if (!m) { console.error('FAIL timeGreeting not found'); process.exit(1); }
 const timeGreeting = eval('(' + m[0].replace(/^function timeGreeting/, 'function') + ')');

@@ -65,8 +65,8 @@ async function call(m, path, { cookie, body } = {}) {
   check('after recovery link opens again', (await call('GET', '/api/open/' + token)).status === 200);
 
   // Frontend popup wiring.
-  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
-  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../public/styles.css', 'utf8');
   check('popup modal markup + copy', /maintenance-overlay/.test(app) &&
     /role="dialog" aria-modal="true"/.test(app) &&
     /Under maintenance/.test(app) && /your letters are safe/.test(app) && /Try again/.test(app));

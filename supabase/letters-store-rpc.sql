@@ -1,3 +1,6 @@
+-- NOTE: replace <SHA256_OF_LETTERS_STORE_SECRET> with the SHA-256 hex of the
+-- current LETTERS_STORE_SECRET when running this. Never commit the real hash:
+-- this repo is public and the hash enables offline guessing of the secret.
 -- Letters private KV via secret-checked RPC (no service_role paste needed)
 create or replace function public.letters_store_op(
   p_secret text, p_action text, p_path text default null,
@@ -5,7 +8,7 @@ create or replace function public.letters_store_op(
   p_prefix text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
-  if encode(sha256(convert_to(coalesce(p_secret,''),'UTF8')),'hex') <> '63eae03acd1841b45039e11608e2cb48e39e64b51c28e0da7c74c9097f92b803' then
+  if encode(sha256(convert_to(coalesce(p_secret,''),'UTF8')),'hex') <> '<SHA256_OF_LETTERS_STORE_SECRET>' then
     raise exception 'forbidden' using errcode='42501';
   end if;
   if p_action='put' then
