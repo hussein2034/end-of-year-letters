@@ -137,6 +137,20 @@ const editLetterFile = (lid, fn) => {
   }
   check('anon rate limit 5/day/recipient', last.status === 429 && last.json.code === 'RATE_LIMITED');
 
+  // regression: own registered username is findable, substring search,
+  // and Save-profile (not only Claim) registers a username
+  const selfSearch = await call('GET', '/api/users/search?q=%40AMARA.WRITES', { cookie: A.cookie });
+  check('search own username finds self flagged', selfSearch.json.users.length === 1 &&
+    selfSearch.json.users[0].isSelf === true);
+  const subSearch = await call('GET', '/api/users/search?q=writes', { cookie: B.cookie });
+  check('substring search finds registered user', subSearch.json.users.some(u => u.username === 'amara.writes'));
+  const D = await call('POST', '/api/auth/signup', { body: { email: 'd@plus.dev', password: 'password-d1' } });
+  const savedClaim = await call('POST', '/api/profile', { cookie: D.cookie,
+    body: { username: '@dara.sends', displayName: 'Dara' } });
+  check('save profile registers username', savedClaim.json.profile.username === 'dara.sends');
+  const dSearch = await call('GET', '/api/users/search?q=dara.sends', { cookie: B.cookie });
+  check('save-registered username searchable', dSearch.json.users.some(u => u.username === 'dara.sends'));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   server.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

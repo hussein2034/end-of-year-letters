@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228d';
+const PLUS_V='20261228e';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -516,7 +516,10 @@ async function editor(letterId) {
   } else {
     letter = JSON.parse(localStorage.getItem('draft') || 'null') ||
       { recipient:'', nicknames:[], greeting:'', body:'', signature:'', photos:[] };
+    const directName = sessionStorage.getItem('direct-name');
+    if (directName && !letter.recipient) letter.recipient = directName;
   }
+  const directPreset = sessionStorage.getItem('direct-to') || '';
   const steps = ['Recipient', 'Write', 'Photos', 'Preview', 'Publish'];
   let saveTimer;
   const collect = () => {
@@ -589,7 +592,9 @@ async function editor(letterId) {
       <p class="eyebrow" style="margin-top:14px">Step ${step+1} of 5 · ${steps[step]}</p>
       <div class="progress">${steps.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>`;
     let bodyHtml = '';
-    if (step === 0) bodyHtml = `<h2>Who is it for?</h2><div class="card">
+    if (step === 0) bodyHtml = `<h2>Who is it for?</h2>
+      ${directPreset ? `<div class="card"><strong>Sending to @${esc(directPreset)}</strong><p class="sub">Finish the letter, then on Publish &amp; share tap “Send to inbox”. Anonymous option is there too.</p></div>` : ''}
+      <div class="card">
       <label>Their name</label><input id="recipient" value="${esc(letter.recipient)}" placeholder="e.g. Amara">
       <label>Nicknames they might type (comma separated)</label>
       <input id="nicknames" value="${esc((letter.nicknames||[]).join(', '))}" placeholder="e.g. Ama, Amara O.">

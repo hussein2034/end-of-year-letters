@@ -233,6 +233,32 @@ async function resolveUsername(raw) {
   const rec = await store.getJSON(usernamePath(v.username));
   return rec ? { username: v.username, uid: rec.uid } : null;
 }
+// Self-repair: a claimed username must always be findable. If the profile
+// document is missing/mismatched but the username record exists, rebuild it;
+// if the profile names a username with no record and the name is free,
+// recreate the record. (Claim writes both, but a partial failure or an
+// older build could leave only one side.)
+async function repairProfileForUsername(username, uid) {
+  let prof = await store.getJSON(profilePath(uid));
+  if (!prof) {
+    prof = { uid, username, displayName: null, bio: '', visibility: 'public',
+      allowDirectLetters: true, allowAnonymousDirectLetters: true,
+      directFrom: 'everyone', createdAt: Date.now(), updatedAt: Date.now() };
+    await store.putJSON(profilePath(uid), prof);
+  } else if (prof.username !== username) {
+    prof.username = username; prof.updatedAt = Date.now();
+    await store.putJSON(profilePath(uid), prof);
+  }
+  return prof;
+}
+async function repairUsernameRecord(prof) {
+  if (!prof || !prof.username) return prof;
+  const v = validateUsername(prof.username); if (!v.ok) return prof;
+  const holder = await store.getJSON(usernamePath(v.username));
+  if (!holder) await store.putJSON(usernamePath(v.username),
+    { username: v.username, uid: prof.uid, claimedAt: Date.now(), repaired: true });
+  return prof;
+}
 async function notifyUser(uid, n) {
   const rec = { id: id(), read: false, createdAt: Date.now(), ...n };
   await store.putJSON(notifPath(uid, rec.id), rec);
@@ -990,7 +1016,7 @@ module.exports = async (req, res) => {
     // ---------- profile / username / search / direct ----------
     if (route === 'profile/me' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
-      const prof = await store.getJSON(profilePath(u.uid));
+      const prof = await repairUsernameRecord(await store.getJSON(profilePath(u.uid)));
       return send(res, 200, { profile: prof ? { ...publicProfile(prof),
         directFrom: prof.directFrom || 'everyone' }
         : { ...publicProfile(defaultProfile(u)), directFrom: 'everyone' } });
@@ -998,7 +1024,17 @@ module.exports = async (req, res) => {
     if (route === 'profile' && method === 'POST') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
       const b = await readBody(req);
-      const prof = await ensureProfile(u);
+      let prof = await ensureProfile(u);
+      // Typing a username and pressing Save must register it too — Claim
+      // is not the only path, or users think they registered and search
+      // then says no such user.
+      if (b.username !== undefined && String(b.username).trim() &&
+          String(b.username).trim().toLowerCase().replace(/^@/, '') !== (prof.username || '')) {
+        const r = await claimUsername(u, b.username);
+        if (!r.ok) return send(res, r.code === 'USERNAME_TAKEN' ? 409 : 400,
+          { error: r.error, code: r.code });
+        prof = r.profile;
+      }
       if (b.displayName !== undefined)
         prof.displayName = String(b.displayName).trim().replace(/\s+/g, ' ').slice(0, 80) || null;
       if (b.bio !== undefined) prof.bio = String(b.bio).trim().slice(0, 200);
@@ -1044,16 +1080,20 @@ module.exports = async (req, res) => {
       if (!rl.ok) return tooMany(res, rl);
       const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
       if (q.length < 2) return send(res, 200, { users: [] });
-      const paths = (await store.list('usernames/'))
-        .filter(x => x.slice(10, -5).startsWith(q)).slice(0, 50);
-      const found = await Promise.all(paths.map(async x => {
-        const rec = await store.getJSON(x); if (!rec || rec.uid === u.uid) return null;
-        const prof = await store.getJSON(profilePath(rec.uid));
-        return prof && prof.visibility === 'public' ? publicProfile(prof) : null;
+      // Substring match (exact first), and include the searcher themself
+      // flagged isSelf — searching your own registered username used to
+      // say "no public user found", which reads as "not registered".
+      const names = (await store.list('usernames/'))
+        .map(x => x.slice(10, -5)).filter(n => n.includes(q));
+      names.sort((a, b) => (a === q ? -1 : b === q ? 1 :
+        a.startsWith(q) === b.startsWith(q) ? a.localeCompare(b) : a.startsWith(q) ? -1 : 1));
+      const found = await Promise.all(names.slice(0, 50).map(async n => {
+        const rec = await store.getJSON(usernamePath(n)); if (!rec) return null;
+        const prof = await repairProfileForUsername(n, rec.uid);
+        if (prof.visibility !== 'public' && rec.uid !== u.uid) return null;
+        return { ...publicProfile(prof), username: n, isSelf: rec.uid === u.uid };
       }));
-      const users = found.filter(Boolean).slice(0, 10);
-      users.sort((a, b) => (a.username === q ? -1 : b.username === q ? 1 : 0));
-      return send(res, 200, { users });
+      return send(res, 200, { users: found.filter(Boolean).slice(0, 10) });
     }
     const sd = /^letters\/([\w-]+)\/send-direct$/.exec(route);
     if (sd && method === 'POST') {
@@ -1352,12 +1392,23 @@ module.exports = async (req, res) => {
         letters++; photos += (l.photos || []).length;
         if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
       }
+      // Username health: counts only, no emails/usernames exposed.
+      const unamePaths = await store.list('usernames/');
+      const profPaths = await store.list('profiles/');
+      let profilesWithUsername = 0, publicProfiles = 0;
+      for (const pr of await Promise.all(profPaths.map(x => store.getJSON(x)))) {
+        if (!pr) continue;
+        if (pr.username) profilesWithUsername++;
+        if (pr.visibility === 'public') publicProfiles++;
+      }
+      const usernames = { registered: unamePaths.length, profiles: profPaths.length,
+        profilesWithUsername, publicProfiles };
       const [geoVisitors, geoAccounts] = await Promise.all([
         store.getJSON('stats/geo/visitors.json'), store.getJSON('stats/geo/accounts.json')]);
       return send(res, 200, { stats: {
         visits, visitsToday: byDay[today] || 0, visitsLast7Days: last7,
         visitsByDay: Object.entries(byDay).sort().map(([day, count]) => ({ day, count })),
-        users, letters, draft, published, opened, photos, reports,
+        users, letters, draft, published, opened, photos, reports, usernames,
         locations: { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) },
       } });
     }

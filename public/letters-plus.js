@@ -170,14 +170,15 @@
         try {
           const { users } = await api('users/search?q=' + encodeURIComponent(q));
           out.innerHTML = users.length ? users.map(u => `
-            <button type="button" class="plus-result" data-user="${esc(u.username)}">
+            <button type="button" class="plus-result" data-user="${esc(u.username)}" data-name="${esc(u.displayName || '')}" ${u.isSelf ? 'disabled' : ''}>
               <span class="plus-ava">${esc(u.initials)}</span>
               <span class="lc-main"><strong>${esc(u.displayName || '@' + u.username)}</strong>
-              <span class="lc-meta">@${esc(u.username)}${u.allowDirectLetters ? ' · accepts direct' + (u.allowAnonymousDirectLetters ? ' + anonymous' : '') : ' · direct off'}</span></span>
+              <span class="lc-meta">@${esc(u.username)}${u.isSelf ? ' · this is you — registered and findable' : u.allowDirectLetters ? ' · accepts direct' + (u.allowAnonymousDirectLetters ? ' + anonymous' : '') : ' · direct off'}</span></span>
             </button>`).join('')
             : '<p class="note">No public user found. They may be private or have no username yet.</p>';
           out.querySelectorAll('[data-user]').forEach(b => b.onclick = () => {
             sessionStorage.setItem('direct-to', b.dataset.user);
+            if (b.dataset.name) sessionStorage.setItem('direct-name', b.dataset.name);
             location.hash = '#/write';
           });
         } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -241,7 +242,8 @@
     root.querySelector('#pf-save').onclick = async () => {
       err.textContent = '';
       try {
-        await api('profile', { method: 'POST', body: {
+        const saved = await api('profile', { method: 'POST', body: {
+          username: root.querySelector('#pf-username').value,
           displayName: root.querySelector('#pf-name').value,
           bio: root.querySelector('#pf-bio').value,
           visibility: root.querySelector('#pf-public').checked ? 'public' : 'private',
@@ -249,7 +251,7 @@
           allowAnonymousDirectLetters: root.querySelector('#pf-anon').checked,
           directFrom: root.querySelector('#pf-from').value,
         } });
-        err.style.color = 'inherit'; err.textContent = 'Profile saved.';
+        err.style.color = 'inherit'; err.textContent = saved.profile && saved.profile.username ? `Profile saved. Username @${saved.profile.username} is registered.` : 'Profile saved.'; profileSettings(root);
       } catch (e) { err.style.color = ''; err.textContent = e.message; }
     };
     try {
