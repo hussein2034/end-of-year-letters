@@ -12,14 +12,14 @@ async function call(m,path,{cookie,body}={}){const r=await fetch(base+path,{meth
 (async()=>{
  await new Promise(r=>server.listen(0,r));base=`http://127.0.0.1:${server.address().port}`;
  const A=await call('POST','/api/auth/signup',{body:{email:'link@test.dev',password:'password-1'}});
- const c=await call('POST','/api/letters',{cookie:A.cookie,body:{recipient:'Amara',greeting:'Dear Amara,',body:'Hello body',signature:'— H',pin:'2026'}});
+ const c=await call('POST','/api/letters',{cookie:A.cookie,body:{recipient:'Amara',greeting:'Dear Amara,',body:'Hello body',signature:'— H'}});
  const lid=c.json.letter.id;
  const p1=await call('POST',`/api/letters/${lid}/publish`,{cookie:A.cookie});
  const p2=await call('POST',`/api/letters/${lid}/publish`,{cookie:A.cookie});
  check('republish issues new token',p1.json.token!==p2.json.token);
  check('OLD shared link still opens sealed',(await call('GET',`/api/open/${p1.json.token}`)).status===200);
  check('new link opens sealed',(await call('GET',`/api/open/${p2.json.token}`)).status===200);
- check('old link unlocks with name+PIN',(await call('POST',`/api/open/${p1.json.token}`,{body:{name:'amara',pin:'2026'}})).status===200);
+ check('old link unlocks with name only',(await call('POST',`/api/open/${p1.json.token}`,{body:{name:'amara'}})).status===200);
  const bad=await call('GET','/api/open/'+'A'.repeat(43));
  check('unknown link friendly code',bad.status===404&&bad.json.code==='LETTER_NOT_FOUND'&&/full link/.test(bad.json.error));
  // HEIC bytes rejected with guidance if unconverted reaches server

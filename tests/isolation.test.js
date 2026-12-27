@@ -28,7 +28,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const created = await call('POST', '/api/letters', { cookie: A.cookie, body: {
     recipient: 'Amara', nicknames: ['Ama'], greeting: 'Dearest Amara,', body: 'SECRET BODY TEXT', signature: '— H.', pin: '1234' } });
   const lid = created.json.letter.id;
-  check('A creates letter, no pinHash leaked', created.status === 200 && !JSON.stringify(created.json).includes('scrypt'));
+  check('A creates letter, PIN ignored + no hash leaked', created.status === 200 && !('hasPin' in created.json.letter) && !JSON.stringify(created.json).includes('scrypt'));
   const up = await call('POST', `/api/letters/${lid}/photos`, { cookie: A.cookie, body: { data: PNG, caption: 'Us', note: 'note text' } });
   check('A uploads photo', up.status === 200 && up.json.letter.photos.length === 1);
   const badType = await call('POST', `/api/letters/${lid}/photos`, { cookie: A.cookie,
@@ -52,13 +52,11 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const token = pub.json.token;
   check('publish token long', token && token.length >= 40);
   const sealed = await call('GET', `/api/open/${token}`);
-  check('sealed payload has NO content', sealed.status === 200 && !JSON.stringify(sealed.json).includes('SECRET') && sealed.json.hasPin === true);
-  const wrong = await call('POST', `/api/open/${token}`, { body: { name: 'Amara', pin: '9999' } });
-  check('wrong PIN -> 403 no content', wrong.status === 403 && !JSON.stringify(wrong.json).includes('SECRET'));
-  const wrongName = await call('POST', `/api/open/${token}`, { body: { name: 'Stranger', pin: '1234' } });
+  check('sealed payload has NO content', sealed.status === 200 && !JSON.stringify(sealed.json).includes('SECRET') && !('hasPin' in sealed.json));
+  const wrongName = await call('POST', `/api/open/${token}`, { body: { name: 'Stranger' } });
   check('wrong name -> 403', wrongName.status === 403);
-  const ok = await call('POST', `/api/open/${token}`, { body: { name: '  AMA ', pin: '1234' } });
-  check('nickname+case/space-insensitive unlock', ok.status === 200 && ok.json.body === 'SECRET BODY TEXT');
+  const ok = await call('POST', `/api/open/${token}`, { body: { name: '  AMA ' } });
+  check('name-only nickname+case/space-insensitive unlock (legacy PIN ignored)', ok.status === 200 && ok.json.body === 'SECRET BODY TEXT');
   check('signed photo url issued', ok.json.photos[0].url.includes('sig='));
   const photoRes = await fetch(base + ok.json.photos[0].url);
   check('signed photo fetch 200', photoRes.status === 200);
@@ -67,9 +65,9 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   check('status opened', (await call('GET', '/api/letters', { cookie: A.cookie })).json.letters[0].status === 'opened');
 
   // lockout: 5 wrong tries
-  for (let i = 0; i < 5; i++) await call('POST', `/api/open/${token}`, { body: { name: 'Amara', pin: '0000' } });
+  for (let i = 0; i < 5; i++) await call('POST', `/api/open/${token}`, { body: { name: 'Stranger' } });
   check('lockout after 5 fails -> 429 even correct',
-    (await call('POST', `/api/open/${token}`, { body: { name: 'Amara', pin: '1234' } })).status === 429);
+    (await call('POST', `/api/open/${token}`, { body: { name: 'Amara' } })).status === 429);
 
   // report + admin gate
   check('report accepted', (await call('POST', `/api/open/${token}/report`, { body: { reason: 'test report' } })).status === 200);

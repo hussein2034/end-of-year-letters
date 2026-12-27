@@ -24,7 +24,7 @@ async function call(m, path, { cookie, body } = {}) {
   await new Promise(r => server.listen(0, r)); base = `http://127.0.0.1:${server.address().port}`;
   const A = await call('POST', '/api/auth/signup', { body: { email: 'maint@test.dev', password: 'password-1' } });
   const c = await call('POST', '/api/letters', { cookie: A.cookie,
-    body: { recipient: 'Amara', greeting: 'Dear Amara,', body: 'Hello', signature: '— H', pin: '2026' } });
+    body: { recipient: 'Amara', greeting: 'Dear Amara,', body: 'Hello', signature: '— H' } });
   const p = await call('POST', `/api/letters/${c.json.letter.id}/publish`, { cookie: A.cookie });
   const token = p.json.token;
 
@@ -41,7 +41,7 @@ async function call(m, path, { cookie, body } = {}) {
   const mOpen = await call('GET', '/api/open/' + token);
   check('maintenance recipient 503 popup code, not not-found',
     mOpen.status === 503 && mOpen.json.code === 'maintenance' && /letters are safe/.test(mOpen.json.error));
-  const mPost = await call('POST', '/api/open/' + token, { body: { name: 'Amara', pin: '2026' } });
+  const mPost = await call('POST', '/api/open/' + token, { body: { name: 'Amara' } });
   check('maintenance unlock submit 503', mPost.status === 503 && mPost.json.code === 'maintenance');
   const mCreator = await call('GET', '/api/letters', { cookie: A.cookie });
   check('maintenance creator 503', mCreator.status === 503 && mCreator.json.code === 'maintenance');

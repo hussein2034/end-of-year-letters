@@ -340,7 +340,7 @@ async function editor(letterId) {
     if (!letter) return location.hash = '#/dashboard';
   } else {
     letter = JSON.parse(localStorage.getItem('draft') || 'null') ||
-      { recipient:'', nicknames:[], greeting:'', body:'', signature:'', photos:[], hasPin:false };
+      { recipient:'', nicknames:[], greeting:'', body:'', signature:'', photos:[] };
   }
   const steps = ['Recipient', 'Write', 'Photos', 'Preview', 'Publish'];
   let saveTimer;
@@ -361,8 +361,7 @@ async function editor(letterId) {
   async function save(showMsg = true) {
     collect();
     if (!me) { localStorage.setItem('draft', JSON.stringify(letter)); return; }
-    const pin = $('#pin') ? $('#pin').value : undefined;
-    const body = { ...letter, pin: pin === '' ? undefined : pin };
+    const body = { ...letter }; delete body.hasPin;
     const d = letter.id ? await api('letters/' + letter.id, { method: 'PUT', body })
                         : await api('letters', { method: 'POST', body });
     letter = d.letter; localStorage.removeItem('draft');
@@ -385,8 +384,6 @@ async function editor(letterId) {
       <label>Nicknames they might type (comma separated)</label>
       <input id="nicknames" value="${esc((letter.nicknames||[]).join(', '))}" placeholder="e.g. Ama, Amara O.">
       <p class="note">Checked on the server. Capitals and extra spaces are ignored.</p>
-      <label>Optional 4-digit PIN ${letter.hasPin ? '(one is set — type a new one to change)' : ''}</label>
-      <input id="pin" inputmode="numeric" maxlength="4" placeholder="Leave blank for no PIN">
       <label>Opening style</label>${stylePicker(letter.openingStyle||'wax','data-style')}
       </div><h3 class="sec-title">Make it special</h3>
       <label class="special-row"><span>↩</span><span class="lc-main"><strong>Reply enabled</strong><span class="lc-meta">They can write back to you — same link, lands in your inbox</span></span>
@@ -432,10 +429,10 @@ async function editor(letterId) {
         : '<p class="note">No photos added — that is fine. You can still publish this letter.</p>'}`;
     if (step === 4) bodyHtml = `<h2>Publish &amp; share</h2><div class="card" style="text-align:center">
       ${envelope('Sealed and ready')}
-      <p class="sub">One private, unguessable link. Only ${esc(letter.recipient||'they')} can open it${letter.hasPin?' with the PIN':''}.</p>
+      <p class="sub">One private, unguessable link. Only ${esc(letter.recipient||'they')} can open it with their name.</p>
       <p class="err" id="err"></p><div id="linkbox"></div>
       <button class="btn" id="publish">${letter.published?'Get a share link':'Publish letter'}</button>
-      <p class="note">Share the PIN separately, never in the same message as the link.</p></div>
+      <p class="note">They only need their name to open it.</p></div>
       ${letter.id ? '<button class="btn danger" id="delletter">Delete this letter</button>' : ''}`;
     app.innerHTML = `<div class="fade">${head}${bodyHtml}
       <div class="row editor-nav">
@@ -612,12 +609,12 @@ async function editor(letterId) {
 function privacy() {
   app.innerHTML = `<div class="fade"><p class="eyebrow">Privacy</p><h2>Your letters stay yours</h2>
   ${[['Only you','Each account can reach only its own letters and photos. This is enforced on the server for every request.'],
-     ['Private photos','Photos are stored privately. Recipients see them through signed links that expire after one hour, issued only after the name and PIN check passes.'],
-     ['Name & PIN check','The recipient name and PIN are checked on the server before any letter content is sent. PINs are hashed, never stored in plain text, and repeated wrong tries lock the letter for a while.'],
-     ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name (and PIN, if set).'],
+     ['Private photos','Photos are stored privately. Recipients see them through signed links that expire after one hour, issued only after the name check passes.'],
+     ['Name check','The recipient name is checked on the server before any letter content is sent, and repeated wrong tries lock the letter for a while.'],
+     ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name.'],
      ['AI drafting','If you use Draft with AI, only the name, relationship, tone and details you type in that box are sent to Google Gemini to create the draft. Do not add anything you would not want processed by an AI service. Drafts are editable and are only saved when you save the letter.'],
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
-     ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any PIN or password. Location totals (below) are aggregate only and are never shown next to your name or email.'],
+     ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any password. Location totals (below) are aggregate only and are never shown next to your name or email.'],
      ['Analytics & locations','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total. We also count approximate location — country, region and city from Vercel\'s network headers — as aggregate totals for visitors and new accounts, so the admin can see which places people write from. Your IP address and precise location are never stored, and location counts are not tied to your account, email or letters.'],
      ['Deletion','Delete a letter or your whole account any time — photos and links are removed with it.']]
     .map(([t,b])=>`<div class="card"><strong>${t}</strong><p class="sub" style="text-align:left">${b}</p></div>`).join('')}
@@ -625,7 +622,7 @@ function privacy() {
 }
 
 /* admin stats + accounts + reports (counts and account details only,
-   never letter content, recipient, PIN or password) */
+   never letter content, recipient or password) */
 async function admin() {
   try {
     const [{ stats }, { accounts }, { reports }] = await Promise.all(
@@ -665,7 +662,7 @@ async function admin() {
         ${a.letters} letter${a.letters === 1 ? '' : 's'} · ${a.published} published · ${a.opened} opened</p></div>`).join('')
         : '<p class="sub">No accounts yet.</p>'}
       <p class="note">Account names/emails are visible to the admin only, for support and abuse
-      prevention. Letter content, recipients and PINs are never shown here.</p>
+      prevention. Letter content and recipients are never shown here.</p>
       <h2>Reports</h2>${reports.length ? reports.map(r=>`<div class="card">
       <strong>${new Date(r.createdAt).toLocaleString()}</strong><p>${esc(r.reason)}</p>
       <p class="note">Letter ${esc(r.letterId)}</p></div>`).join('') : '<p class="sub">No reports. 🎉</p>'}
@@ -701,23 +698,22 @@ async function recipient(token) {
     ${envelope(meta.business?meta.business.name:'Sealed',meta.openingStyle||'wax')}
     ${meta.business?`<p class="note" style="color:${esc(meta.business.brandColor)}">From ${esc(meta.business.name)}</p>`:''}
     <label>Your name</label><input id="rname" autocomplete="name" placeholder="Your name">
-    ${meta.hasPin ? '<label>PIN (4 digits)</label><input id="rpin" inputmode="numeric" maxlength="4" placeholder="PIN">' : ''}
     <p class="err" id="err"></p>
     <button class="btn" id="open">Open my letter</button>
-    <p class="note">Private · only opened with your name${meta.hasPin?' and PIN':''}.</p></div>`;
+    <p class="note">Private · only opened with your name.</p></div>`;
   const attemptOpen = async () => {
-    const name = $('#rname').value, pin = $('#rpin') ? $('#rpin').value : '';
+    const name = $('#rname').value;
     $('#open').disabled = true;
     try {
-      window._replyCreds={name,pin}; const data = await api('open/' + encodeURIComponent(token), { method:'POST',
-        body: { name, pin }, retry: attemptOpen });
+      window._replyCreds={name}; const data = await api('open/' + encodeURIComponent(token), { method:'POST',
+        body: { name }, retry: attemptOpen });
       const env = $('#env'); env.parentElement.classList.add('opening');
       setTimeout(() => showLetter(token, data), reduced ? 60 : 2500); // R3: crack → flap → letter out
     } catch(e) {
       $('#open').disabled = false;
       if (e.code === 'OLD_LETTER_UNAVAILABLE') { showOldLinkPopup(attemptOpen); return; }
       if (isUnavailable(e)) { showMaintenancePopup(attemptOpen); return; }
-      // R2 shake + friendly retry (wrong name/PIN, lockout, true not-found)
+      // R2 shake + friendly retry (wrong name, lockout, true not-found)
       const env = $('#env'); env.classList.remove('shake'); void env.offsetWidth; env.classList.add('shake');
       $('#err').textContent = e.message;
     }
@@ -780,8 +776,8 @@ function replyComposer(token,d){
  <p class="err" id="rp-err"></p><button class="btn" id="rp-send">Seal reply ✦</button>
  <button class="btn ghost" id="rp-back" style="margin-top:10px">← Back to letter</button></div></div>`;
  $('#rp-back').onclick=()=>showLetter(token,d);
- $('#rp-send').onclick=async()=>{try{const c=window._replyCreds||{name:d.recipient,pin:''};
-  await api('open/'+encodeURIComponent(token)+'/reply',{method:'POST',body:{name:c.name,pin:c.pin,
+ $('#rp-send').onclick=async()=>{try{const c=window._replyCreds||{name:d.recipient};
+  await api('open/'+encodeURIComponent(token)+'/reply',{method:'POST',body:{name:c.name,
    greeting:$('#rp-greet').value,body:$('#rp-body').value,signature:$('#rp-sig').value}});
   app.innerHTML=`<div class="fade"><p class="eyebrow">Reply sealed</p><h2>Your reply is on its way.</h2>
   ${envelope('For '+(d.senderName||'them'),d.openingStyle||'wax')}
@@ -850,7 +846,7 @@ async function inbox(){ if(!me)return location.hash='#/auth';
  <div class="paper mini"><div class="greet">${esc(r.greeting)}</div>${esc(r.body)}<div class="sig">${esc(r.signature)}</div></div></div>`).join('')
  :'<p class="note">No reply yet. Replies on the same link land here.</p>'}</div>`).join('')
  :'<div class="card"><p class="sub">No letters yet.</p><a class="btn" href="#/write">Write a letter</a></div>'}`);}
-const GUIDE=[['Create','Tap Create to start a letter.'],['Add your recipient','Their name unlocks the letter. Nicknames and an optional PIN work too.'],
+const GUIDE=[['Create','Tap Create to start a letter.'],['Add your recipient','Their name unlocks the letter. Nicknames work too.'],
 ['AI draft, your words','Pick a relationship and tone; edit every word.'],['Add photos & notes','Optional 0–5 Polaroids with captions and notes on the back.'],
 ['Seal & share','Choose an opening style, publish, share one private link.'],['Replies land in your inbox','They reply on the same link — no new link needed.'],
 ['Business templates','Appreciate customers with branded letters, 10 free sends a month.']];

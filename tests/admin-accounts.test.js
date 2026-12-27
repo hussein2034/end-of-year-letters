@@ -41,13 +41,13 @@ async function call(method, path, { cookie, body } = {}) {
   const userView = await call('GET', '/api/admin/accounts', { cookie: named.cookie });
   check('non-admin accounts blocked 403', userView.status === 403);
 
-  // named user: one draft + one published-and-opened letter (with PIN + secret body)
+  // named user: one draft + one published-and-opened letter (secret body)
   await call('POST', '/api/letters', { cookie: named.cookie,
     body: { recipient: 'SecretRecipient', greeting: 'Dear', body: 'secret draft body', signature: 'A' } });
   const pub = await call('POST', '/api/letters', { cookie: named.cookie,
-    body: { recipient: 'SecretRecipient', greeting: 'Dear', body: 'secret published body', signature: 'A', pin: '1234' } });
+    body: { recipient: 'SecretRecipient', greeting: 'Dear', body: 'secret published body', signature: 'A' } });
   const published = await call('POST', `/api/letters/${pub.json.letter.id}/publish`, { cookie: named.cookie });
-  await call('POST', `/api/open/${published.json.token}`, { body: { name: 'SecretRecipient', pin: '1234' } });
+  await call('POST', `/api/open/${published.json.token}`, { body: { name: 'SecretRecipient' } });
   // login refreshes lastActiveAt
   await call('POST', '/api/auth/login', { body: { email: 'amara@test.dev', password: 'password-a1' } });
 
@@ -64,7 +64,7 @@ async function call(method, path, { cookie, body } = {}) {
   const b = accounts.find(x => x.email === 'bola@test.dev') || {};
   check('unnamed account name is null (UI shows email prefix)', b.name === null && b.letters === 0);
   const raw = JSON.stringify(res.json);
-  check('no letter content/recipient/PIN/password/hash in payload',
+  check('no letter content/recipient/password/hash in payload',
     !raw.includes('secret') && !raw.includes('SecretRecipient') && !raw.includes('1234') &&
     !raw.includes('passHash') && !raw.includes('scrypt') && !raw.includes('pinHash'));
 

@@ -14,7 +14,7 @@ const hmac = s => crypto.createHmac('sha256', SECRET()).update(String(s)).digest
 const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const id = () => crypto.randomBytes(12).toString('base64url');
 
-function hashSecret(secret) { // scrypt, for passwords and PINs
+function hashSecret(secret) { // scrypt, for passwords
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(String(secret), salt, 64).toString('hex');
   return `scrypt:${salt}:${hash}`;
@@ -64,7 +64,7 @@ function tokenHashes(l) {
 function isPublished(l) { return tokenHashes(l).length > 0; }
 function publicLetter(l) { // owner view, never includes hashes
   const { pinHash, tokenHash, tokenHashes: _th, attempts, ...rest } = l;
-  return { ...rest, hasPin: !!pinHash, published: isPublished(l) };
+  return { ...rest, published: isPublished(l) };
 }
 function sniff(buf) {
   if (buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
@@ -221,10 +221,9 @@ module.exports = async (req, res) => {
       const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in to save or publish.' });
       const b = await readBody(req);
       const letter = sanitize({
-        id: id(), ownerId: u.uid, status: 'draft', photos: [], tokenHash: null, pinHash: null,
+        id: id(), ownerId: u.uid, status: 'draft', photos: [], tokenHash: null,
         attempts: { count: 0, lockedUntil: 0 }, openedAt: null, createdAt: Date.now(), updatedAt: Date.now(),
       }, b);
-      if (b.pin) { if (!/^\d{4}$/.test(b.pin)) return send(res, 400, { error: 'PIN must be 4 digits.' }); letter.pinHash = hashSecret(b.pin); }
       await store.putJSON(letterPath(letter.id), letter);
       return send(res, 200, { letter: publicLetter(letter) });
     }
@@ -233,11 +232,7 @@ module.exports = async (req, res) => {
       const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
       const b = await readBody(req);
       const letter = sanitize(ctx.letter, b);
-      if (b.pin !== undefined) {
-        if (b.pin === '') letter.pinHash = null;
-        else if (/^\d{4}$/.test(b.pin)) letter.pinHash = hashSecret(b.pin);
-        else return send(res, 400, { error: 'PIN must be 4 digits.' });
-      }
+      delete letter.pinHash; // name-only unlock: legacy PINs no longer apply
       // reorder / captions / notes for existing photos only
       if (Array.isArray(b.photos)) {
         const byId = Object.fromEntries(letter.photos.map(p => [p.id, p]));
@@ -374,7 +369,7 @@ module.exports = async (req, res) => {
       if (found.unavailable) return oldUnavailable(res);
       const l = found.letter;
       if (!l) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
-      return send(res, 200, { sealed: true, hasPin: !!l.pinHash, openingStyle: l.openingStyle||'wax', replyEnabled: l.replyEnabled!==false, business: l.business||null });
+      return send(res, 200, { sealed: true, openingStyle: l.openingStyle||'wax', replyEnabled: l.replyEnabled!==false, business: l.business||null });
     }
     if (rm && method === 'POST') {
       const found = await findLetterByToken(sha(rm[1]));
@@ -386,12 +381,11 @@ module.exports = async (req, res) => {
       const b = await readBody(req);
       const names = [l.recipient, ...(l.nicknames || [])].map(norm);
       const nameOk = names.includes(norm(b.name));
-      const pinOk = !l.pinHash || verifySecret(String(b.pin || ''), l.pinHash);
-      if (!nameOk || !pinOk) {
+      if (!nameOk) {
         l.attempts.count += 1;
         if (l.attempts.count >= 5) { l.attempts.lockedUntil = Date.now() + 15 * 60e3; l.attempts.count = 0; }
         await store.putJSON(letterPath(l.id), l);
-        return send(res, 403, { error: 'That name or PIN does not match this letter. Try again.' });
+        return send(res, 403, { error: 'That name does not match this letter. Try again.' });
       }
       l.attempts = { count: 0, lockedUntil: 0 };
       if (!l.openedAt) { l.openedAt = Date.now(); l.status = 'opened'; }
@@ -441,8 +435,8 @@ module.exports = async (req, res) => {
       if (l.replyEnabled === false) return send(res, 403, { error: 'Replies are closed for this letter.' });
       const b = await readBody(req);
       const names=[l.recipient,...(l.nicknames||[])].map(norm);
-      if (!names.includes(norm(b.name)) || (l.pinHash && !verifySecret(String(b.pin||''), l.pinHash)))
-        return send(res, 403, { error: 'That name or PIN does not match this letter.' });
+      if (!names.includes(norm(b.name)))
+        return send(res, 403, { error: 'That name does not match this letter.' });
       if (!String(b.body||'').trim()) return send(res,400,{error:'Write your reply first.'});
       const rid=id();
       const reply={id:rid,letterId:l.id,ownerId:l.ownerId,fromName:String(b.name).slice(0,80),
@@ -523,7 +517,7 @@ module.exports = async (req, res) => {
             greeting:merge(template.greeting,c),body:merge(template.body,c)+(offer?`\n\n${offer}`:''),
             signature:merge(template.signature,c),openingStyle:['wax','trifold','scroll','modern'].includes(b.openingStyle)?b.openingStyle:'wax',
             replyEnabled:true,senderName:businessName,business:{campaignId:cid,name:businessName,brandColor,templateId:tpl.id},
-            tokenHash:sha(token),tokenHashes:[sha(token)],pinHash:null,attempts:{count:0,lockedUntil:0},
+            tokenHash:sha(token),tokenHashes:[sha(token)],attempts:{count:0,lockedUntil:0},
             openedAt:null,createdAt:Date.now(),updatedAt:Date.now()};
           await store.putJSON(`tokens/${letter.tokenHash}.json`,{letterId:letter.id});
           await store.putJSON(letterPath(letter.id),letter);
@@ -593,7 +587,7 @@ module.exports = async (req, res) => {
     }
     if (route === 'admin/accounts') {
       // Admin-only account list for support/abuse: name/email/joined/activity
-      // and letter COUNTS only — never letter content, recipient, PIN or hashes.
+      // and letter COUNTS only — never letter content, recipient or hashes.
       const u = currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
       const counts = {};
