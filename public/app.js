@@ -111,6 +111,62 @@ function showOldLinkPopup(retry) {
     primary:'Write your own letter',secondary:'Try again',note:'If the sender resends, use the newest link.',
     onPrimary:()=>{location.hash='#/write';},onSecondary:retry});
 }
+/* Milestone video popup — 24h only: 2026-12-27 17:09 WAT to
+   2026-12-28 17:09 WAT (16:09 UTC). Once per browser; never interrupts
+   a recipient opening their letter. */
+const MILESTONE_POPUP={start:Date.parse('2026-12-27T16:09:00Z'),end:Date.parse('2026-12-28T16:09:00Z'),
+  key:'milestone-popup-2026-12-27-seen'};
+let milestonePopupQueued=false;
+function maybeShowMilestonePopup(){
+  const now=Date.now();
+  if(now<MILESTONE_POPUP.start||now>=MILESTONE_POPUP.end) return;
+  if(isRecipientRoute()||milestonePopupQueued||document.querySelector('.milestone-overlay')) return;
+  try{ if(localStorage.getItem(MILESTONE_POPUP.key)) return; }catch(e){}
+  milestonePopupQueued=true;
+  setTimeout(()=>{
+    milestonePopupQueued=false;
+    if(Date.now()>=MILESTONE_POPUP.end||isRecipientRoute()) return;
+    if(document.querySelector('.maintenance-overlay,.guide-overlay,.milestone-overlay')) return;
+    try{ if(localStorage.getItem(MILESTONE_POPUP.key)) return; }catch(e){}
+    const overlay=document.createElement('div'); overlay.className='milestone-overlay';
+    overlay.innerHTML=`<div class="milestone-card" role="dialog" aria-modal="true" aria-label="Thank you — 202 letters and 100 first users in 28 hours">
+      <button class="milestone-close" type="button" aria-label="Close">✕</button>
+      <video class="milestone-video" src="/media/milestone-2026.mp4" poster="/media/milestone-2026-poster.jpg"
+        muted loop playsinline preload="metadata" aria-label="Thank you video: 202 letters and 100 first users in 28 hours"></video>
+      <button class="milestone-sound" type="button" aria-pressed="false">🔇 Sound on</button>
+      <div class="milestone-body">
+        <p class="milestone-title">202 letters. 100 first users. 28 hours. Thank you! 💌</p>
+        <button class="btn milestone-cta" type="button">Create your letter now</button>
+      </div></div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add('scroll-locked');
+    const video=overlay.querySelector('.milestone-video');
+    const soundBtn=overlay.querySelector('.milestone-sound');
+    const close=()=>{
+      try{ localStorage.setItem(MILESTONE_POPUP.key,String(Date.now())); }catch(e){}
+      video.pause(); overlay.remove();
+      if(!document.querySelector('.guide-overlay')) document.body.classList.remove('scroll-locked');
+    };
+    overlay.querySelector('.milestone-close').onclick=close;
+    overlay.addEventListener('click',e=>{ if(e.target===overlay) close(); });
+    overlay.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+    soundBtn.onclick=()=>{
+      video.muted=!video.muted;
+      soundBtn.textContent=video.muted?'🔇 Sound on':'🔊 Sound off';
+      soundBtn.setAttribute('aria-pressed',String(!video.muted));
+      if(video.paused) video.play().catch(()=>{});
+    };
+    video.onclick=()=>{ if(video.paused) video.play().catch(()=>{}); else video.pause(); };
+    overlay.querySelector('.milestone-cta').onclick=()=>{
+      close();
+      // Visitors can start writing without an account; sign-up is asked
+      // only to save/publish. Signed-in users go straight to Create.
+      if(location.hash!=='#/write') location.hash='#/write';
+    };
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(()=>{});
+    overlay.querySelector('.milestone-close').focus({preventScroll:true});
+  },600);
+}
 async function api(path, opts = {}) {
   const { retry, ...fetchOpts } = opts;
   let r;
@@ -291,6 +347,7 @@ async function boot() {
   hideMaintenancePopup();
   me = (st && st.user) || null;
   if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
+  maybeShowMilestonePopup();
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {
@@ -311,6 +368,7 @@ function route() {
   ({ '': landing, home, write: () => editor(null), auth, dashboard, photos: photosPage, profile, inbox, business, guide: () => { home(); setTimeout(()=>startGuide(0),50); }, edit: () => editor(arg),
      privacy, admin, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
+  maybeShowMilestonePopup();
 }
 
 /* C1 landing */
