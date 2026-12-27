@@ -402,27 +402,6 @@ module.exports = async (req, res) => {
       await store.putJSON(userPath(u.email), u.record);
       return send(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(u.record) });
     }
-    // TEMPORARY one-time admin recovery (remove after use): mints a normal
-    // hashed, 1h, single-use reset token for the admin account only, gated
-    // by a high-entropy secret whose SHA-256 hash is embedded below.
-    if (route === 'auth/admin-recovery-temp' && method === 'POST') {
-      const rl = await rateLimit('admin-recovery', clientIp(req), 5, 60 * 60e3);
-      if (!rl.ok) return tooMany(res, rl);
-      const given = sha(String(req.headers['x-recovery-secret'] || ''));
-      const expected = 'd221a2239542f6d5e66acd387cea21e96ee7d8cabc6c2ee9977d43aa1d36283b';
-      if (Date.now() > 1798382092652 ||
-          !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected)))
-        return send(res, 404, { error: 'Not found.' });
-      if (await store.getJSON('password-resets/admin-recovery-used.json'))
-        return send(res, 410, { error: 'Already used.' });
-      const user = await store.getJSON(userPath(ADMIN_EMAIL));
-      if (!user) return send(res, 404, { error: 'Not found.' });
-      await store.putJSON('password-resets/admin-recovery-used.json', { usedAt: Date.now() });
-      const token = crypto.randomBytes(32).toString('base64url');
-      await store.putJSON(`password-resets/${sha(token)}.json`,
-        { email: ADMIN_EMAIL, expiresAt: Date.now() + 60 * 60e3, createdAt: Date.now() });
-      return send(res, 200, { token });
-    }
     if (route === 'auth/forgot-password' && method === 'POST') {
       const rl = await rateLimit('forgot-ip', clientIp(req), 5, 60 * 60e3);
       if (!rl.ok) return tooMany(res, rl);
