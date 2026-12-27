@@ -17,14 +17,24 @@ function skeleton(kind='list',active){
  else body=head+`<div class="skel-chips">${'<div class="skel" style="width:74px;height:36px;border-radius:999px"></div>'.repeat(3)}</div><div class="skel" style="height:50px;border-radius:999px;margin:12px 0 4px"></div>`+cards(3);
  app.innerHTML=`<div class="skel-screen" role="status" aria-label="Loading">${body}</div>${active&&me?nav(active):''}`;
 }
-/* opening-assets.js (128KB of artwork) loads lazily, off the critical path */
+/* opening-assets.js (128KB of artwork) loads lazily, off the critical path.
+   Never render src="" for a pending asset: Android Chrome shows a broken-image
+   icon, and img.src then reads back as the page URL (truthy), which used to
+   stop the lazy fill below from ever setting the real artwork. */
 let openingAssetsPromise=null;
+const assetSrcAttr=key=>{const v=window.OPENING_ASSETS?.[key];return v?` src="${v}"`:'';};
+function fillOpeningAssets(){
+ document.querySelectorAll('img[data-asset]').forEach(img=>{
+  const v=window.OPENING_ASSETS?.[img.dataset.asset];
+  if(v&&img.getAttribute('src')!==v) img.src=v;
+ });
+}
 function loadOpeningAssets(){
- if(window.OPENING_ASSETS) return Promise.resolve();
+ if(window.OPENING_ASSETS){fillOpeningAssets();return Promise.resolve();}
  if(!openingAssetsPromise) openingAssetsPromise=new Promise(res=>{
   const s=document.createElement('script'); s.src='/opening-assets.js?v=e185e074'; s.async=true;
-  s.onload=()=>{document.querySelectorAll('img[data-asset]').forEach(img=>{const v=window.OPENING_ASSETS?.[img.dataset.asset]; if(v&&!img.src)img.src=v;}); res();};
-  s.onerror=()=>res(); document.head.appendChild(s);});
+  s.onload=()=>{fillOpeningAssets();res();};
+  s.onerror=()=>{openingAssetsPromise=null;res();}; document.head.appendChild(s);});
  return openingAssetsPromise;
 }
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
@@ -144,13 +154,13 @@ function stylePicker(selected='wax',attr='data-style'){
  const sel=OPENING_STYLES.some(x=>x.id===selected)?selected:'wax';
  return `<div class="style-picker" data-style-picker>
   <div class="style-preview play" data-style-preview aria-label="Preview: ${styleName(sel)} opening">
-   ${[1,2,3].map(i=>`<img class="style-frame f${i}" data-asset="${sel}-${i}" src="${window.OPENING_ASSETS?.[`${sel}-${i}`]||''}" alt="" ${i===1?'':'loading="lazy"'} decoding="async">`).join('')}
+   ${[1,2,3].map(i=>`<img class="style-frame f${i}" data-asset="${sel}-${i}"${assetSrcAttr(`${sel}-${i}`)} alt="" ${i===1?'':'loading="lazy"'} decoding="async">`).join('')}
    <span class="style-preview-label"><strong data-style-preview-name>${styleName(sel)}</strong><small>Sealed → opening → open</small></span>
    <button type="button" class="style-replay" data-style-replay aria-label="Replay opening preview">↻ Replay</button>
   </div>
   <div class="style-grid" role="radiogroup" aria-label="Opening style">
   ${OPENING_STYLES.map(x=>`<button type="button" role="radio" aria-checked="${sel===x.id}" class="style-opt ${sel===x.id?'on':''}" ${attr}="${x.id}">
-    <span class="style-thumb"><img data-asset="${x.id}-thumb" src="${window.OPENING_ASSETS?.[`${x.id}-thumb`]||''}" alt="${x.name} envelope preview" loading="lazy" decoding="async"><i class="style-check" aria-hidden="true">✓</i></span>
+    <span class="style-thumb"><img data-asset="${x.id}-thumb"${assetSrcAttr(`${x.id}-thumb`)} alt="${x.name} envelope preview" loading="lazy" decoding="async"><i class="style-check" aria-hidden="true">✓</i></span>
     <strong>${x.name}</strong><small>${x.desc}</small></button>`).join('')}
   </div><p class="note style-hint">Tap a style to preview how it opens.</p></div>`;
 }
@@ -158,11 +168,15 @@ function wireStylePicker(attr,onPick){
  const picker=document.querySelector('[data-style-picker]'); if(!picker)return;
  const preview=picker.querySelector('[data-style-preview]');
  const play=()=>{preview.classList.remove('play');void preview.offsetWidth;preview.classList.add('play');};
+ // If artwork was still lazy-loading, restart the preview once it lands so
+ // the sealed → opening → open animation plays on real frames, not blanks.
+ if(!window.OPENING_ASSETS) loadOpeningAssets().then(()=>{if(picker.isConnected){fillOpeningAssets();play();}});
  picker.querySelector('[data-style-replay]').onclick=e=>{e.stopPropagation();play();};
  picker.querySelectorAll(`[${attr}]`).forEach(b=>b.onclick=()=>{
   const id=b.getAttribute(attr);
   picker.querySelectorAll(`[${attr}]`).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});
-  preview.querySelectorAll('.style-frame').forEach((img,i)=>{img.src=window.OPENING_ASSETS?.[`${id}-${i+1}`]||'';});
+  preview.querySelectorAll('.style-frame').forEach((img,i)=>{img.dataset.asset=`${id}-${i+1}`;const v=window.OPENING_ASSETS?.[`${id}-${i+1}`];if(v)img.src=v;else img.removeAttribute('src');});
+  if(!window.OPENING_ASSETS) loadOpeningAssets().then(()=>{if(picker.isConnected){fillOpeningAssets();play();}});
   preview.querySelector('[data-style-preview-name]').textContent=styleName(id);
   preview.setAttribute('aria-label',`Preview: ${styleName(id)} opening`);
   play(); onPick(id);
@@ -179,7 +193,7 @@ function heroCycle(){
  return `<div class="hero-cycle" data-hero-cycle data-style="wax" role="img"
    aria-label="Four opening styles: Classic wax, Old tri-fold, Scroll and Modern black">
   ${OPENING_STYLES.map((x,i)=>`<img class="hero-cycle-img${i===0?' on':''}" data-hero-img="${x.id}"
-    data-asset="${x.id}-thumb" src="${window.OPENING_ASSETS?.[`${x.id}-thumb`]||''}" alt="" decoding="async"
+    data-asset="${x.id}-thumb"${assetSrcAttr(`${x.id}-thumb`)} alt="" width="276" height="210" decoding="async"
     ${i===0?'fetchpriority="high"':''}>`).join('')}
   <span class="hero-cycle-label" data-hero-label aria-hidden="true">${OPENING_STYLES[0].name}</span>
   <span class="hero-cycle-dots" aria-hidden="true">${OPENING_STYLES.map((_,i)=>`<i class="${i===0?'on':''}"></i>`).join('')}</span>
@@ -189,10 +203,15 @@ function wireHeroCycle(){
  stopHeroCycle();
  const root=document.querySelector('[data-hero-cycle]');
  if(!root) return;
- if(matchMedia('(prefers-reduced-motion: reduce)').matches) return; // static first style
  const imgs=[...root.querySelectorAll('[data-hero-img]')];
  const dots=[...root.querySelectorAll('.hero-cycle-dots i')];
  const label=root.querySelector('[data-hero-label]');
+ const ready=img=>!!img&&img.complete&&img.naturalWidth>0;
+ const markReady=()=>{if(ready(imgs[0]))root.classList.add('is-ready');};
+ imgs.forEach(img=>img.addEventListener('load',markReady));
+ loadOpeningAssets().then(()=>{fillOpeningAssets();markReady();});
+ markReady();
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches) return; // static first style
  let idx=0, onscreen=true;
  if('IntersectionObserver' in window){
   heroCycleObserver=new IntersectionObserver(es=>{onscreen=es[0].isIntersecting;},{threshold:.15});
@@ -201,7 +220,10 @@ function wireHeroCycle(){
  heroCycleTimer=setInterval(()=>{
   if(!root.isConnected){stopHeroCycle();return;}
   if(document.hidden||!onscreen) return; // pause offscreen / hidden tab, no catch-up
-  idx=(idx+1)%OPENING_STYLES.length;
+  markReady();
+  const next=(idx+1)%OPENING_STYLES.length;
+  if(!ready(imgs[next])) return; // artwork still loading: hold label/dots, retry next tick
+  idx=next;
   imgs.forEach((img,i)=>img.classList.toggle('on',i===idx));
   dots.forEach((d,i)=>d.classList.toggle('on',i===idx));
   root.dataset.style=OPENING_STYLES[idx].id;
