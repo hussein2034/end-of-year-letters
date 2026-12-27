@@ -242,3 +242,48 @@ input,textarea,select{max-width:100%;min-width:0}
 .bottom-nav a{min-width:0}
 .editor-nav{max-width:100%}
 .maintenance-overlay,.guide-overlay{max-width:100dvw;overflow-x:hidden;overflow-x:clip;overscroll-behavior:contain}
+/* ===== realistic recipient scroll: matches style preview ===== */
+.style-scroll{width:min(390px,96%)}
+.scroll-stage{position:relative;height:190px;transition:height 1.7s cubic-bezier(.45,0,.15,1) .45s;filter:drop-shadow(0 22px 24px rgba(90,60,20,.20))}
+.opening .scroll-stage{height:390px}
+.scroll-sheet{position:absolute;left:11%;right:11%;top:58px;height:0;overflow:hidden;opacity:0;background:
+ radial-gradient(90px 55px at 18% 22%,rgba(150,100,45,.20),transparent 70%),
+ radial-gradient(120px 70px at 86% 72%,rgba(150,100,45,.16),transparent 70%),
+ repeating-linear-gradient(93deg,rgba(120,85,40,.035) 0 1px,transparent 1px 5px),
+ linear-gradient(90deg,#c9a86a,#ecd9ae 9%,#f7e8c4 28%,#fff3d6 50%,#f3e3bd 76%,#dfc48c 93%,#b9955a);
+ box-shadow:inset 14px 0 22px rgba(120,85,40,.20),inset -14px 0 22px rgba(120,85,40,.20),inset 0 12px 18px rgba(120,85,40,.16);
+ transition:height 1.7s cubic-bezier(.45,0,.15,1) .45s,opacity .25s ease .45s;padding:34px 30px}
+.scroll-sheet span{display:block;height:9px;border-radius:99px;background:rgba(74,52,30,.30);margin:0 0 17px;filter:blur(.2px)}
+.scroll-sheet span:nth-child(2){width:88%}.scroll-sheet span:nth-child(3){width:94%}.scroll-sheet span:nth-child(4){width:62%}
+.opening .scroll-sheet{height:292px;opacity:1}
+.scroll-roll{position:absolute;left:4%;right:4%;height:76px;border-radius:999px;background:
+ linear-gradient(180deg,#8f6f3d 0,#c9a86a 12%,#f3e3bd 34%,#fff0c8 48%,#e8d3a4 68%,#b9955a 90%,#7d5f31 100%);
+ box-shadow:inset 0 8px 12px rgba(255,255,255,.35),inset 0 -12px 16px rgba(90,60,20,.28),0 12px 22px rgba(90,60,20,.20);
+ transition:all 1.7s cubic-bezier(.45,0,.15,1) .45s;z-index:3}
+.scroll-roll:before,.scroll-roll:after{content:"";position:absolute;top:2px;width:70px;height:70px;border-radius:50%;
+ background:repeating-radial-gradient(circle at 50% 50%,#f7e8c4 0 5px,#c9a86a 6px 8px,#ecd9ae 9px 14px,#a9824a 15px 17px);
+ box-shadow:inset 0 0 0 2px rgba(120,85,40,.35),inset -8px 0 14px rgba(90,60,20,.25)}
+.scroll-roll:before{left:-4px}.scroll-roll:after{right:-4px;transform:scaleX(-1)}
+.scroll-roll i,.scroll-roll b{display:none}
+.scroll-roll-top{top:56px}.scroll-roll-bottom{top:56px;opacity:0}
+.opening .scroll-roll{left:7%;right:7%;height:42px}
+.opening .scroll-roll:before,.opening .scroll-roll:after{width:40px;height:38px;top:2px}
+.opening .scroll-roll-top{top:30px}.opening .scroll-roll-bottom{top:322px;opacity:1}
+.scroll-ribbon{position:absolute;left:50%;top:30px;width:54px;height:150px;transform:translateX(-50%);z-index:5;transition:all .65s cubic-bezier(.45,0,.15,1)}
+.scroll-ribbon:before{content:"";position:absolute;left:12px;right:12px;top:24px;bottom:0;background:linear-gradient(90deg,#4a0a16,#8a1a2b 45%,#6d1220);box-shadow:0 8px 16px rgba(80,10,20,.28)}
+.scroll-ribbon .bow{position:absolute;top:0;width:76px;height:58px;background:linear-gradient(145deg,#9c2438,#5c0e1c);clip-path:polygon(0 8%,100% 50%,0 92%,18% 50%);filter:drop-shadow(0 7px 8px rgba(80,10,20,.25))}
+.scroll-ribbon .bow-l{right:22px;transform:rotate(18deg)}.scroll-ribbon .bow-r{left:22px;transform:scaleX(-1) rotate(18deg)}
+.scroll-ribbon .knot{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#b02a40,#6d1220 68%);color:#f6d9a8;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:15px;box-shadow:0 6px 14px rgba(80,10,20,.35)}
+.scroll-ribbon .tail{position:absolute;top:76px;width:28px;height:82px;background:linear-gradient(#7d1626,#4a0a16);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
+.scroll-ribbon .tail-l{left:-8px;transform:rotate(7deg)}.scroll-ribbon .tail-r{right:-8px;transform:rotate(-7deg)}
+.opening .scroll-ribbon{opacity:0;transform:translate(-50%,90px) rotate(-7deg)}
+.paper-scroll{position:relative;margin:42px 8px 48px;padding:42px 30px 38px;border-radius:3px;color:#3a2a18;
+ background:radial-gradient(120px 70px at 15% 12%,rgba(150,100,45,.20),transparent 70%),radial-gradient(150px 90px at 88% 78%,rgba(150,100,45,.16),transparent 70%),repeating-linear-gradient(93deg,rgba(120,85,40,.035) 0 1px,transparent 1px 5px),linear-gradient(90deg,#c9a86a,#ecd9ae 8%,#f7e8c4 28%,#fff3d6 50%,#f3e3bd 76%,#dfc48c 93%,#b9955a);
+ box-shadow:inset 16px 0 24px rgba(120,85,40,.20),inset -16px 0 24px rgba(120,85,40,.20),0 24px 45px rgba(90,60,20,.18);
+ text-shadow:0 .4px 0 rgba(255,248,225,.45);animation:scroll-paper-in .8s cubic-bezier(.45,0,.15,1) both}
+.paper-scroll:before,.paper-scroll:after{content:"";position:absolute;left:-14px;right:-14px;height:42px;border-radius:999px;z-index:2;
+ background:linear-gradient(180deg,#8f6f3d,#c9a86a 14%,#f3e3bd 36%,#fff0c8 50%,#e8d3a4 70%,#b9955a 92%,#7d5f31);
+ box-shadow:inset 0 7px 10px rgba(255,255,255,.32),inset 0 -10px 14px rgba(90,60,20,.28),0 10px 20px rgba(90,60,20,.20)}
+.paper-scroll:before{top:-24px}.paper-scroll:after{bottom:-24px}
+@keyframes scroll-paper-in{from{opacity:.35;transform:translateY(18px) scaleY(.96)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.scroll-stage,.scroll-sheet,.scroll-roll,.scroll-ribbon,.paper-scroll{transition:none;animation:none}}

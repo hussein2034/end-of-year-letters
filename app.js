@@ -86,7 +86,14 @@ async function api(path, opts = {}) {
   }
   return d;
 }
-const envelope = (label='',style='wax') => `<div class="env-wrap style-${style}"><div class="envelope env-${style}" id="env">
+const envelope = (label='',style='wax') => style==='scroll'
+ ? `<div class="env-wrap style-scroll"><div class="scroll-stage" id="env" aria-label="Rolled parchment scroll tied with a burgundy ribbon">
+     <div class="scroll-sheet"><span></span><span></span><span></span><span></span></div>
+     <div class="scroll-roll scroll-roll-top"><i></i><b></b></div>
+     <div class="scroll-roll scroll-roll-bottom"><i></i><b></b></div>
+     <div class="scroll-ribbon"><i class="bow bow-l"></i><i class="bow bow-r"></i><i class="knot">✦</i><i class="tail tail-l"></i><i class="tail tail-r"></i></div>
+    </div>${label ? `<p class="env-caption">${esc(label)}</p>` : ''}</div>`
+ : `<div class="env-wrap style-${style}"><div class="envelope env-${style}" id="env">
   <div class="letter-in"></div><div class="flap"></div><div class="seal">✦</div></div>${label ? `<p class="env-caption">${esc(label)}</p>` : ''}</div>`;
 
 const OPENING_STYLES=[
