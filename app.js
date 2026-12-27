@@ -130,6 +130,46 @@ function wireStylePicker(attr,onPick){
   play(); onPick(id);
  });
 }
+/* Home hero: cycle the four opening styles every 3s (static if reduced motion) */
+let heroCycleTimer=null, heroCycleObserver=null;
+function stopHeroCycle(){
+ if(heroCycleTimer){clearInterval(heroCycleTimer);heroCycleTimer=null;}
+ if(heroCycleObserver){heroCycleObserver.disconnect();heroCycleObserver=null;}
+}
+function heroCycle(){
+ if(!window.OPENING_ASSETS) return envelope('');
+ return `<div class="hero-cycle" data-hero-cycle data-style="wax" role="img"
+   aria-label="Four opening styles: Classic wax, Old tri-fold, Scroll and Modern black">
+  ${OPENING_STYLES.map((x,i)=>`<img class="hero-cycle-img${i===0?' on':''}" data-hero-img="${x.id}"
+    src="${window.OPENING_ASSETS[`${x.id}-thumb`]||''}" alt="" decoding="async"
+    ${i===0?'fetchpriority="high"':''}>`).join('')}
+  <span class="hero-cycle-label" data-hero-label aria-hidden="true">${OPENING_STYLES[0].name}</span>
+  <span class="hero-cycle-dots" aria-hidden="true">${OPENING_STYLES.map((_,i)=>`<i class="${i===0?'on':''}"></i>`).join('')}</span>
+ </div>`;
+}
+function wireHeroCycle(){
+ stopHeroCycle();
+ const root=document.querySelector('[data-hero-cycle]');
+ if(!root) return;
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches) return; // static first style
+ const imgs=[...root.querySelectorAll('[data-hero-img]')];
+ const dots=[...root.querySelectorAll('.hero-cycle-dots i')];
+ const label=root.querySelector('[data-hero-label]');
+ let idx=0, onscreen=true;
+ if('IntersectionObserver' in window){
+  heroCycleObserver=new IntersectionObserver(es=>{onscreen=es[0].isIntersecting;},{threshold:.15});
+  heroCycleObserver.observe(root);
+ }
+ heroCycleTimer=setInterval(()=>{
+  if(!root.isConnected){stopHeroCycle();return;}
+  if(document.hidden||!onscreen) return; // pause offscreen / hidden tab, no catch-up
+  idx=(idx+1)%OPENING_STYLES.length;
+  imgs.forEach((img,i)=>img.classList.toggle('on',i===idx));
+  dots.forEach((d,i)=>d.classList.toggle('on',i===idx));
+  root.dataset.style=OPENING_STYLES[idx].id;
+  if(label) label.textContent=OPENING_STYLES[idx].name;
+ },3000);
+}
 const homeBtn=(href='/')=>`<p class="home-row"><a class="home-link" href="${href}">← Home</a></p>`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -181,6 +221,7 @@ const cleanToken = raw => {
   return m ? m[0] : t.trim();
 };
 function route() {
+  stopHeroCycle();
   const pathMatch = location.pathname.match(/^\/l\/([^/?#]+)/);
   const q = new URLSearchParams(location.search);
   if (pathMatch) { recipient(cleanToken(pathMatch[1])); scrollTo(0, 0); return; }
@@ -201,13 +242,14 @@ function landing() {
   <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
   <p class="hero-title">Something arrived<br>in the post.</p>
   <a class="btn small" href="#/write">Write a letter →</a></div>
-  <div class="hero-env">${envelope('')}</div></div>
+  <div class="hero-env">${heroCycle()}</div></div>
   <p class="note" style="text-align:left">A letter, sealed with care. Start writing now — no account needed.
   Sign up only to save or publish.</p>
   ${me ? `<a class="btn ghost" href="#/dashboard">My letters</a>` : `<a class="btn ghost" href="#/auth">Log in</a>`}
   <div class="prompt-card"><p class="eyebrow">✦ Today's prompt</p>
   <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></div>
   <p class="note"><a href="#/privacy">Privacy</a></p></div>${me?nav('home'):''}`;
+  wireHeroCycle();
 }
 
 /* C2 auth */
@@ -732,7 +774,7 @@ async function home(){
  <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
  <p class="hero-title">Something arrived<br>in the post.</p>
  <a class="btn small" href="#/dashboard">Open letter →</a></div>
- <div class="hero-env">${envelope('')}</div></div>
+ <div class="hero-env">${heroCycle()}</div></div>
  <div class="sec-row"><h3>Continue writing</h3><a href="#/dashboard">See all</a></div>
  ${letters.length?letters.slice(0,3).map(l=>`<a class="card row-card" href="#/edit/${l.id}"><span class="seal-ava">✦</span>
    <span class="lc-main"><strong>For ${esc(l.recipient||'Untitled')}</strong><span class="lc-meta">${esc(l.status)}${(l.photos||[]).length?' · photos added':''}</span></span><span class="chev">›</span></a>`).join('')
@@ -740,6 +782,7 @@ async function home(){
  <a class="prompt-card" href="#/write"><p class="eyebrow">✦ Today's prompt</p>
  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></a>
  <div class="card"><strong>For business owners</strong><p class="sub">Appreciate customers with branded letters. 10 free sends a month.</p><a href="#/business">Business templates →</a></div>`);
+ wireHeroCycle();
  maybeGuide();
 }
 async function photosPage(){ if(!me)return location.hash='#/auth';
