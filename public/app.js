@@ -301,6 +301,7 @@ const cleanToken = raw => {
 };
 function route() {
   stopHeroCycle(); stopGreetingTimer();
+  if (!document.querySelector('.guide-overlay')) document.body.classList.remove('scroll-locked');
   const pathMatch = location.pathname.match(/^\/l\/([^/?#]+)/);
   const q = new URLSearchParams(location.search);
   if (pathMatch) { recipient(cleanToken(pathMatch[1])); scrollTo(0, 0); return; }
@@ -1075,7 +1076,8 @@ function startGuide(i){
  <div class="row guide-btns"><button class="btn ghost" id="g-skip">Skip tour</button>
  <button class="btn" id="g-next">${i===6?'Start creating →':'Next →'}</button></div></div>`;
  document.body.appendChild(o);
- const done=()=>{localStorage.setItem('guide-done','1');o.remove();};
+ document.body.classList.add('scroll-locked'); // page must not drag behind the guide
+ const done=()=>{localStorage.setItem('guide-done','1');o.remove();document.body.classList.remove('scroll-locked');};
  o.querySelector('#g-skip').onclick=done;
  o.querySelector('#g-next').onclick=()=>{ if(i<6)startGuide(i+1); else {done();location.hash='#/write';} };
 }

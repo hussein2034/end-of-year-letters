@@ -238,7 +238,7 @@ img,video,canvas,svg{max-width:100%}
 .polaroid,.tpl,.style-opt{min-width:0}
 .paper,.card,.sub,.note,.lc-main,.reply-card{overflow-wrap:anywhere}
 input,textarea,select{max-width:100%;min-width:0}
-.bottom-nav{left:0;right:0;width:auto;max-width:100dvw;transform:translateZ(0);touch-action:manipulation}
+.bottom-nav{left:0;right:0;width:auto;max-width:100dvw;transform:translateZ(0);touch-action:pan-y pinch-zoom}
 .bottom-nav a{min-width:0}
 .editor-nav{max-width:100%}
 .maintenance-overlay,.guide-overlay{max-width:100dvw;overflow-x:hidden;overflow-x:clip;overscroll-behavior:contain}
@@ -331,3 +331,21 @@ input,textarea,select{max-width:100%;min-width:0}
 .skel-hero{min-height:150px}
 .style-thumb img:not([src]),.style-frame:not([src]){background:#efe3cb}
 @media (prefers-reduced-motion: reduce){.skel::after{animation:none}}
+
+/* ===== scroll-drag regression fix (2): no horizontal pan anywhere =====
+   Root cause candidates found 2026-12-27: inputs at 15px trigger iOS
+   focus-zoom (page then drags sideways while zoomed), bottom nav used
+   manipulation touch-action (allows pan-x), and the guide overlay never
+   locked body scroll so the page dragged behind it. Lock all three. */
+html{touch-action:pan-y pinch-zoom}
+#app,.bottom-nav,.editor-nav,.guide-overlay,.maintenance-overlay,
+a,button,input,textarea,select,label,.card,.hero-card,.letter-card,
+.chip,.tpl,.style-opt,.polaroid{touch-action:pan-y pinch-zoom}
+.bottom-nav{touch-action:pan-y pinch-zoom}
+input,textarea,select{font-size:16px}
+body.scroll-locked{overflow:hidden;overscroll-behavior:none}
+.guide-overlay,.maintenance-overlay{overscroll-behavior:contain}
+.photo-row>*,.contact-dev-btns>*,.skel-card>*,.skel-chips>*{min-width:0}
+.contact-btn{min-width:0}
+.skel-hero>div:first-child{min-width:0}
+.hero-env{min-width:0}
