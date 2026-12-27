@@ -1,3 +1,4 @@
+(function () {
 // Memory-book picture viewer, adapted from the uploaded prototype:
 // shelf -> cover opens -> picture page + handwritten side-note page,
 // bending page flip (10 strips) driven by swipe/drag, tap edges,
@@ -295,3 +296,4 @@ function mountMemoryBook(root, letter, opts = {}) {
 }
 
 window.MemoryBook={mount:mountMemoryBook,buildSpreads,OPENING};
+})();
