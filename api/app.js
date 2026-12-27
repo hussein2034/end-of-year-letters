@@ -442,7 +442,10 @@ module.exports = async (req, res) => {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
       const b = await readBody(req);
       if (b.confirm !== 'DELETE') return send(res, 400, { error: 'Type DELETE to confirm.' });
-      const letters = await ownLetters(u);
+      // Scan every letter by ownerId, not just the owner index: relying on
+      // the index left pre-index letters orphaned when accounts were deleted.
+      const letters = (await Promise.all((await store.list('letters/'))
+        .map(p => store.getJSON(p)))).filter(l => l && l.ownerId === u.uid);
       for (const l of letters) await deleteLetter(l); // cascades replies/reports
       for (const p of await store.list('business-campaigns/')) {
         const c = await store.getJSON(p);
@@ -1117,22 +1120,29 @@ async function deleteLetter(l) {
 // writes an index record) before their first list after the index shipped.
 async function ownLetters(u) {
   const prefix = `letter-owners/${u.uid}/`;
-  const marker = `${prefix}.backfilled.json`;
-  const idx = (await store.list(prefix)).filter(p => p !== marker);
+  // v2 marker: v1 could be written even when index puts silently failed
+  // (errors were swallowed), permanently hiding pre-index letters.
+  const marker = `${prefix}.backfilled-v2.json`;
+  const idx = (await store.list(prefix))
+    .filter(p => !p.endsWith('.backfilled.json') && !p.endsWith('.backfilled-v2.json'));
   const indexed = await Promise.all(idx.map(p => {
     const lid = p.split('/').pop().replace(/\.json$/, '');
     return store.getJSON(letterPath(lid));
   }));
   const mine = indexed.filter(l => l && l.ownerId === u.uid);
-  if (await store.getJSON(marker)) return mine;
+  // Trust the index only when the v2 backfill completed AND every index
+  // record still resolves to a letter owned by this user.
+  if (mine.length === idx.length && await store.getJSON(marker)) return mine;
   const all = await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)));
   const seen = new Set(mine.map(l => l.id));
   for (const l of all) {
     if (!l || l.ownerId !== u.uid || seen.has(l.id)) continue;
     seen.add(l.id); mine.push(l);
   }
+  // No swallowed errors: if indexing fails, surface maintenance (503)
+  // instead of writing the marker over an incomplete index.
   await Promise.all(mine.map(l =>
-    store.putJSON(`${prefix}${l.id}.json`, { letterId: l.id }).catch(() => {})));
-  await store.putJSON(marker, { at: Date.now() }).catch(() => {});
+    store.putJSON(`${prefix}${l.id}.json`, { letterId: l.id })));
+  await store.putJSON(marker, { at: Date.now() });
   return mine;
 }

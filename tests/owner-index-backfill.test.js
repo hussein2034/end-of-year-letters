@@ -38,6 +38,23 @@ async function call(method, p, { cookie, body } = {}) {
   check('exactly 2 letters', ids.length === 2);
   const list2 = await call('GET', '/api/letters', { cookie: A.cookie });
   check('second list stable (marker path)', (list2.json.letters || []).length === 2);
+  // Poisoned v1 marker + missing index entry must not hide the letter:
+  // v2 marker forces one rescan that merges legacy records back in.
+  const idxDir = path.join(process.env.LETTERS_DATA_DIR, 'letter-owners', uid);
+  fs.rmSync(path.join(idxDir, legacy.id + '.json'));
+  fs.rmSync(path.join(idxDir, '.backfilled-v2.json'), { force: true });
+  fs.writeFileSync(path.join(idxDir, '.backfilled.json'), JSON.stringify({ at: 1 }));
+  const list3 = await call('GET', '/api/letters', { cookie: A.cookie });
+  check('poisoned v1 marker rescans and restores legacy letter',
+    (list3.json.letters || []).map(l => l.id).includes(legacy.id));
+  // Delete-account must remove pre-index letters too, leaving no orphans.
+  fs.rmSync(path.join(idxDir, legacy.id + '.json'));
+  const del = await call('POST', '/api/auth/delete-account',
+    { cookie: A.cookie, body: { confirm: 'DELETE' } });
+  check('delete account ok', del.status === 200);
+  const remaining = fs.existsSync(path.join(process.env.LETTERS_DATA_DIR, 'letters'))
+    ? fs.readdirSync(path.join(process.env.LETTERS_DATA_DIR, 'letters')) : [];
+  check('no orphan letters after delete', remaining.length === 0);
   console.log(`\n${pass} passed, ${fail} failed`);
   server.close(); process.exit(fail ? 1 : 0);
 })();
