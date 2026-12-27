@@ -501,9 +501,14 @@ async function editor(letterId) {
       Only the details you enter here are sent to the AI service to create the draft.</p>
       <label>Their name</label><input id="ai-name" value="${esc(letter.recipient||'')}" placeholder="e.g. Amara">
       <label>Relationship</label><select id="ai-rel">
+        <option value="friend">Friend</option><option value="sibling">Sibling</option>
+        <option value="family member">Family member</option>
         <option value="work mate">Work mate</option><option value="school friend">School friend</option>
         <option value="colleague">Colleague</option><option value="mentor">Mentor</option>
-        <option value="lover">Lover</option></select>
+        <option value="lover">Lover</option><option value="custom">Custom…</option></select>
+      <div id="ai-custom-wrap" hidden><label>Your relationship</label>
+      <input id="ai-custom-rel" maxlength="60" placeholder="e.g. cousin, neighbour, godmother">
+      <p class="note" style="text-align:left">2–60 characters.</p></div>
       <label>Tone</label><select id="ai-tone"><option>warm</option><option>grateful</option>
         <option>playful</option><option>romantic</option><option>professional</option><option>heartfelt</option></select>
       <label>A memory or detail to include (optional)</label>
@@ -570,12 +575,28 @@ async function editor(letterId) {
       try { await save(false); } catch(e) { return alert(e.message); }
       step++; draw(); scrollTo(0,0);
     };
+    if ($('#ai-rel')) {
+      const syncCustomRelationship = () => {
+        const custom = $('#ai-rel').value === 'custom';
+        $('#ai-custom-wrap').hidden = !custom;
+        if (custom) $('#ai-custom-rel').focus();
+      };
+      $('#ai-rel').onchange = syncCustomRelationship;
+      syncCustomRelationship();
+    }
     if ($('#ai-go')) $('#ai-go').onclick = async () => {
+      const customRelationship = $('#ai-custom-rel')?.value.trim() || '';
+      if ($('#ai-rel').value === 'custom' && (customRelationship.length < 2 || customRelationship.length > 60)) {
+        $('#ai-err').textContent = 'Describe the relationship in 2–60 characters.';
+        $('#ai-custom-rel').focus();
+        return;
+      }
       const btn = $('#ai-go'); btn.disabled = true; btn.textContent = 'Drafting…';
       $('#ai-err').textContent = ''; $('#ai-note').textContent = '';
       try {
         const d = await api('ai/draft', { method: 'POST', body: {
-          name: $('#ai-name').value, relationship: $('#ai-rel').value, tone: $('#ai-tone').value,
+          name: $('#ai-name').value, relationship: $('#ai-rel').value, customRelationship,
+          tone: $('#ai-tone').value,
           memories: $('#ai-memories').value, senderName: $('#ai-sender').value } });
         if (($('#body').value.trim() || $('#greeting').value.trim()) &&
             !confirm('Replace your current greeting, letter and signature with this draft?')) return;
