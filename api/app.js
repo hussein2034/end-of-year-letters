@@ -937,6 +937,48 @@ module.exports = async (req, res) => {
           code: 'BLOB_UNAVAILABLE', detail: String(e && e.message || e).slice(0, 500) });
       }
     }
+    if (route === 'admin/diag-counts' && method === 'POST') {
+      // TEMPORARY diagnostic (counts/masked emails only, no content).
+      // Gated by a one-time secret whose SHA-256 hash is in code; remove
+      // this route after the owner-index investigation.
+      const given = String(req.headers['x-diag-secret'] || '');
+      if (sha(given) !== 'cd0c25f8a76431788d6f0560261ff5344a6caf3a8ccdb8919f880104e76a3446')
+        return send(res, 403, { error: 'Admin only.' });
+      const mask = e => { const [a, d] = String(e || '').split('@');
+        return (a ? a.slice(0, 2) + '***' + a.slice(-2) : '?') + '@' + (d || '?'); };
+      const users = (await Promise.all((await store.list('users/')).map(p => store.getJSON(p)))).filter(Boolean);
+      const letters = (await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)))).filter(Boolean);
+      const byOwner = {};
+      for (const l of letters) { const o = l.ownerId || '(none)';
+        const c = byOwner[o] || (byOwner[o] = { letters: 0, published: 0, opened: 0, minCreated: null, maxCreated: null });
+        c.letters++; if (isPublished(l)) c.published++; if (l.openedAt) c.opened++;
+        if (l.createdAt) { c.minCreated = c.minCreated ? Math.min(c.minCreated, l.createdAt) : l.createdAt;
+          c.maxCreated = c.maxCreated ? Math.max(c.maxCreated, l.createdAt) : l.createdAt; } }
+      const accounts = [];
+      for (const a of users) {
+        const prefix = `letter-owners/${a.id}/`;
+        const idxPaths = await store.list(prefix);
+        const marker = await store.getJSON(`${prefix}.backfilled.json`);
+        const own = await ownLetters({ uid: a.id, email: a.email });
+        accounts.push({ email: a.email === ADMIN_EMAIL ? a.email : mask(a.email),
+          uidTail: String(a.id).slice(-4), joinedAt: a.createdAt || null,
+          lastActiveAt: a.lastActiveAt || null, tokenVersion: a.tokenVersion || 0,
+          lettersByOwner: (byOwner[a.id] || {}).letters || 0,
+          published: (byOwner[a.id] || {}).published || 0,
+          minCreated: (byOwner[a.id] || {}).minCreated || null,
+          maxCreated: (byOwner[a.id] || {}).maxCreated || null,
+          indexEntries: idxPaths.filter(p => !p.endsWith('.backfilled.json')).length,
+          markerAt: marker ? marker.at || true : null,
+          ownLettersCount: own.length });
+      }
+      const userIds = new Set(users.map(a => a.id));
+      const orphans = Object.entries(byOwner).filter(([o]) => !userIds.has(o))
+        .map(([o, c]) => ({ ownerTail: String(o).slice(-4), letters: c.letters,
+          minCreated: c.minCreated, maxCreated: c.maxCreated }));
+      accounts.sort((x, y) => y.lettersByOwner - x.lettersByOwner);
+      return send(res, 200, { totalUsers: users.length, totalLetters: letters.length,
+        accounts, orphans });
+    }
     if (route === 'admin/stats') {
       const u = await currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
