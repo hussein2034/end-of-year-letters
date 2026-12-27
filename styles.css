@@ -301,3 +301,15 @@ input,textarea,select{max-width:100%;min-width:0}
 /* Copyright footer (Profile + Login): sits in page flow; #app's 110px
    bottom padding keeps it clear of the fixed nav and safe area. */
 .copyright{text-align:center;color:var(--muted);font-size:13px;margin:28px 0 4px}
+
+/* Contact Developer (Home/Login/Signup/Profile): in page flow, #app bottom
+   padding keeps it clear of fixed nav; buttons wrap, never overflow 375px. */
+.contact-dev{margin:18px 0 6px;text-align:left}
+.contact-dev strong{font-size:16px}
+.contact-dev .sub{margin:4px 0 14px}
+.contact-dev-btns{display:flex;gap:10px;flex-wrap:wrap}
+.contact-btn{flex:1 1 140px;min-height:50px;display:flex;align-items:center;justify-content:center;gap:9px;padding:13px 14px;border-radius:999px;font:700 15px Inter,sans-serif;text-decoration:none;box-sizing:border-box}
+.contact-btn svg{flex:0 0 auto}
+.contact-btn.wa{background:#1faa55;color:#fff;box-shadow:0 10px 22px rgba(31,170,85,.28)}
+.contact-btn.mail{background:#fffdf7;color:var(--burgundy);border:1.5px solid var(--line)}
+.contact-btn:active{transform:scale(.98)}
