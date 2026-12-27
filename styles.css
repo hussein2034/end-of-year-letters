@@ -313,3 +313,15 @@ input,textarea,select{max-width:100%;min-width:0}
 .contact-btn.wa{background:#1faa55;color:#fff;box-shadow:0 10px 22px rgba(31,170,85,.28)}
 .contact-btn.mail{background:#fffdf7;color:var(--burgundy);border:1.5px solid var(--line)}
 .contact-btn:active{transform:scale(.98)}
+
+/* Skeleton lazy-load screens */
+.skel{position:relative;overflow:hidden;background:#efe3cb;border-radius:8px}
+.skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,253,247,.85),transparent);animation:skel-shimmer 1.25s ease-in-out infinite}
+@keyframes skel-shimmer{to{transform:translateX(100%)}}
+.skel-card{display:flex;align-items:center;gap:14px}
+.skel-ava{width:48px;height:48px;border-radius:50%;flex:0 0 auto}
+.skel-chips{display:flex;gap:8px;margin-top:18px}
+.skel-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.skel-hero{min-height:150px}
+.hero-cycle-img:not([src]),.hero-cycle-img[src=""],.style-thumb img[src=""],.style-frame[src=""]{background:#efe3cb}
+@media (prefers-reduced-motion: reduce){.skel::after{animation:none}}
