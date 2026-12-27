@@ -131,7 +131,7 @@ function maybeShowMilestonePopup(){
     const overlay=document.createElement('div'); overlay.className='milestone-overlay';
     overlay.innerHTML=`<div class="milestone-card" role="dialog" aria-modal="true" aria-label="Thank you — 202 letters and 100 first users in 28 hours">
       <button class="milestone-close" type="button" aria-label="Close">✕</button>
-      <video class="milestone-video" src="/media/milestone-2026.mp4" poster="/media/milestone-2026-poster.jpg"
+      <video class="milestone-video"
         muted loop playsinline preload="metadata" aria-label="Thank you video: 202 letters and 100 first users in 28 hours"></video>
       <button class="milestone-sound" type="button" aria-pressed="false">🔇 Sound on</button>
       <div class="milestone-body">
@@ -163,7 +163,15 @@ function maybeShowMilestonePopup(){
       // only to save/publish. Signed-in users go straight to Create.
       if(location.hash!=='#/write') location.hash='#/write';
     };
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(()=>{});
+    const startVideo=()=>{
+      if(!overlay.isConnected) return;
+      if(window.MILESTONE_POSTER) video.poster=window.MILESTONE_POSTER;
+      if(window.MILESTONE_VIDEO) video.src=window.MILESTONE_VIDEO;
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(()=>{});
+    };
+    if(window.MILESTONE_VIDEO) startVideo();
+    else { const s=document.createElement('script'); s.src='/milestone-video.js?v=20261227'; s.async=true;
+      s.onload=startVideo; document.head.appendChild(s); }
     overlay.querySelector('.milestone-close').focus({preventScroll:true});
   },600);
 }
