@@ -283,7 +283,8 @@ function auth() {
     <p class="err" id="err"></p>
     <button class="btn" id="go">${mode === 'signup' ? 'Sign up' : 'Log in'}</button>
     <p class="note">${mode === 'signup' ? 'Already have an account?' : 'New here?'}
-      <a href="#" id="swap">${mode === 'signup' ? 'Log in' : 'Sign up'}</a> · <a href="#/privacy">Privacy</a></p></div></div>`;
+      <a href="#" id="swap">${mode === 'signup' ? 'Log in' : 'Sign up'}</a> · <a href="#/privacy">Privacy</a></p></div>
+    <p class="copyright">© Iconic Kreation 2026</p></div>`;
     $('#swap').onclick = e => { e.preventDefault(); mode = mode === 'signup' ? 'login' : 'signup'; draw(); };
     $('#go').onclick = async () => {
       try { const d = await api('auth/' + mode, { method: 'POST', body: { email: $('#email').value, password: $('#pass').value,
@@ -877,7 +878,8 @@ function profile(){ if(!me)return location.hash='#/auth';
  ${me.admin?'<a href="#/admin"><span>✦</span>Admin<b>›</b></a>':''}
  <a href="#" id="tour"><span>◎</span>Replay first-time guide<b>›</b></a></div>
  <button class="btn ghost" id="out2">Sign out</button>
- <p class="note"><a href="#" id="delacct2">Delete account</a></p>`);
+ <p class="note"><a href="#" id="delacct2">Delete account</a></p>
+ <p class="copyright">© Iconic Kreation 2026</p>`);
  $('#tour').onclick=e=>{e.preventDefault();startGuide(0);};
  $('#out2').onclick=async()=>{await api('auth/logout',{method:'POST'});me=null;location.hash='#/';};
  $('#delacct2').onclick=async e=>{e.preventDefault();if(prompt('Type DELETE to confirm.')==='DELETE'){await api('auth/delete-account',{method:'POST',body:{confirm:'DELETE'}});me=null;location.hash='#/';}};}

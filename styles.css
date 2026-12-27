@@ -297,3 +297,7 @@ input,textarea,select{max-width:100%;min-width:0}
 .hero-cycle-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,253,247,.75);border:1px solid rgba(109,18,32,.35);transition:background .4s ease,transform .4s ease}
 .hero-cycle-dots i.on{background:var(--burgundy);transform:scale(1.25)}
 @media(prefers-reduced-motion:reduce){.hero-cycle-img{transition:none;transform:none}.hero-cycle-dots i{transition:none}}
+
+/* Copyright footer (Profile + Login): sits in page flow; #app's 110px
+   bottom padding keeps it clear of the fixed nav and safe area. */
+.copyright{text-align:center;color:var(--muted);font-size:13px;margin:28px 0 4px}
