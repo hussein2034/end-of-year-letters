@@ -226,6 +226,9 @@ function stripMetadata(buf, mime) {
 // is unreachable we cannot prove the letter does not exist, so callers must
 // answer 503 temporarily-unavailable (maintenance popup), never not-found.
 async function findLetterByToken(tokenHash) {
+  // Revoked/deleted links get a tombstone so they answer 410 immediately
+  // instead of falling through to the legacy-Blob lookup (503).
+  if (await store.getJSON(`revoked-tokens/${tokenHash}.json`)) return { revoked: true };
   const t = await store.getJSON(`tokens/${tokenHash}.json`);
   if (t) {
     const l = await store.getJSON(letterPath(t.letterId));
@@ -250,6 +253,9 @@ async function findLetterByToken(tokenHash) {
     return { unavailable: true, legacyError: String(e && e.message || e).slice(0, 300) };
   }
 }
+const linkRevoked = res => send(res, 410, {
+  error: 'This letter link has been revoked by the sender. Ask them to send a new link.',
+  code: 'LINK_REVOKED' });
 const oldUnavailable = res => send(res, 503, {
   error: 'Under maintenance — this letter is temporarily unavailable while we restore older letters. Your letters are safe.',
   code: 'OLD_LETTER_UNAVAILABLE' });
@@ -530,7 +536,10 @@ module.exports = async (req, res) => {
       // Keep every issued token valid until the letter/account is deleted.
       // Cap live links per letter (oldest beyond 5 stop working).
       const keep = [...tokenHashes(l), sha(token)].slice(-5);
-      for (const h of tokenHashes(l)) if (!keep.includes(h)) await store.del(`tokens/${h}.json`);
+      for (const h of tokenHashes(l)) if (!keep.includes(h)) {
+        await store.del(`tokens/${h}.json`);
+        await store.putJSON(`revoked-tokens/${h}.json`, { revokedAt: Date.now() });
+      }
       l.tokenHashes = keep;
       if (b.expiresInDays !== undefined) {
         const d = Number(b.expiresInDays);
@@ -546,7 +555,10 @@ module.exports = async (req, res) => {
     if (rv && method === 'POST') {
       const ctx = await ownLetter(req, res, rv[1]); if (!ctx) return;
       const l = ctx.letter;
-      for (const h of tokenHashes(l)) await store.del(`tokens/${h}.json`);
+      for (const h of tokenHashes(l)) {
+        await store.del(`tokens/${h}.json`);
+        await store.putJSON(`revoked-tokens/${h}.json`, { revokedAt: Date.now() });
+      }
       l.tokenHash = null; l.tokenHashes = []; l.linkExpiresAt = null;
       if (l.status !== 'opened') l.status = 'draft';
       l.updatedAt = Date.now();
@@ -675,6 +687,7 @@ module.exports = async (req, res) => {
     const rm = /^open\/([\w-]+)$/.exec(route);
     if (rm && method === 'GET') { // sealed envelope only, no content
       const found = await findLetterByToken(sha(rm[1]));
+      if (found.revoked) return linkRevoked(res);
       if (found.unavailable) return oldUnavailable(res);
       const l = found.letter;
       if (!l) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
@@ -684,6 +697,7 @@ module.exports = async (req, res) => {
     }
     if (rm && method === 'POST') {
       const found = await findLetterByToken(sha(rm[1]));
+      if (found.revoked) return linkRevoked(res);
       if (found.unavailable) return oldUnavailable(res);
       const l = found.letter;
       if (!l) return send(res, 404, { error: 'This letter link was not found. It may be incomplete, or the letter may have been deleted. Ask the sender to copy and resend the full link.', code: 'LETTER_NOT_FOUND' });
@@ -738,6 +752,7 @@ module.exports = async (req, res) => {
     const rep = /^open\/([\w-]+)\/report$/.exec(route);
     if (rep && method === 'POST') {
       const found = await findLetterByToken(sha(rep[1]));
+      if (found.revoked) return linkRevoked(res);
       if (found.unavailable) return oldUnavailable(res);
       if (!found.letter) return send(res, 404, { error: 'This letter link was not found.', code: 'LETTER_NOT_FOUND' });
       const rlRep = await rateLimit('report-ip', clientIp(req), 10, 60 * 60e3);
@@ -758,6 +773,7 @@ module.exports = async (req, res) => {
     const replyPost = /^open\/([\w-]+)\/reply$/.exec(route);
     if (replyPost && method === 'POST') {
       const found = await findLetterByToken(sha(replyPost[1]));
+      if (found.revoked) return linkRevoked(res);
       if (found.unavailable) return oldUnavailable(res);
       const l = found.letter;
       if (!l) return send(res, 404, { error: 'This letter link was not found.', code: 'LETTER_NOT_FOUND' });
@@ -1009,7 +1025,10 @@ function sanitize(letter, b) {
 }
 async function deleteLetter(l) {
   for (const p of l.photos || []) await store.del(p.path);
-  for (const h of tokenHashes(l)) await store.del(`tokens/${h}.json`);
+  for (const h of tokenHashes(l)) {
+    await store.del(`tokens/${h}.json`);
+    await store.putJSON(`revoked-tokens/${h}.json`, { revokedAt: Date.now() });
+  }
   // Cascade: replies, reports and lockout records die with the letter.
   for (const p of await store.list(`replies/${l.id}/`)) await store.del(p);
   for (const p of await store.list(`attempts/${l.id}/`)) await store.del(p);

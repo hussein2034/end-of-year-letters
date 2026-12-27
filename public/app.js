@@ -840,7 +840,7 @@ async function recipient(token) {
     if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token)); return; }
     // Only a healthy lookup that truly has no such token reaches not-found.
     app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
-    <h2>${e.code==='LINK_EXPIRED'?'This link has expired':'We could not find this letter'}</h2><p class="sub">${esc(e.message)}</p>
+    <h2>${e.code==='LINK_EXPIRED'?'This link has expired':e.code==='LINK_REVOKED'?'This link was revoked':'We could not find this letter'}</h2><p class="sub">${esc(e.message)}</p>
     <p class="note">If the sender just shared it, ask them to resend the complete link from the Publish screen.</p>
     <button class="btn ghost" onclick="location.reload()">Try again</button>
     <a class="btn" href="#/write" style="margin-top:10px">Write your own letter</a></div>`; return; }

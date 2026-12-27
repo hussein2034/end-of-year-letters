@@ -108,7 +108,7 @@ const signup = (email, password = 'password-123') =>
   const token = pub.json.token;
   check('published link opens sealed', (await call('GET', '/api/open/' + token)).status === 200);
   await call('POST', `/api/letters/${lid}/revoke-link`, { cookie: ch.cookie, body: {} });
-  check('revoked link dead', (await call('GET', '/api/open/' + token)).status === 404);
+  check('revoked link dead', (await call('GET', '/api/open/' + token)).status === 410);
   const pub2 = await call('POST', `/api/letters/${lid}/publish`,
     { cookie: ch.cookie, body: { expiresInDays: 7 } });
   check('expiry set on publish', !!pub2.json.letter.linkExpiresAt);
