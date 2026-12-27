@@ -450,6 +450,7 @@ module.exports = async (req, res) => {
       }
       for (const p of await store.list(`business-usage/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`business-usage-res/${u.uid}/`)) await store.del(p);
+      for (const p of await store.list(`letter-owners/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`user-claims/${sha(u.email)}/`)) await store.del(p);
       await store.del(userPath(u.email)); // sessions die with the record
       return send(res, 200, { ok: true }, { 'Set-Cookie': clearCookie() });
@@ -1040,20 +1041,28 @@ async function deleteLetter(l) {
   await store.del(letterPath(l.id));
 }
 // Owner index (letter-owners/<uid>/<letterId>) so list/inbox/dashboard/
-// delete don't scan every letter. Legacy letters are backfilled on first
-// use: if the index is empty, scan once and write index records.
+// delete don't scan every letter. Legacy letters must be backfilled once
+// per user, tracked by a marker: backfilling only when the index is EMPTY
+// hid every pre-index letter for anyone who created a new letter (which
+// writes an index record) before their first list after the index shipped.
 async function ownLetters(u) {
-  const idx = await store.list(`letter-owners/${u.uid}/`);
-  if (idx.length) {
-    const letters = await Promise.all(idx.map(p => {
-      const lid = p.split('/').pop().replace(/\.json$/, '');
-      return store.getJSON(letterPath(lid));
-    }));
-    return letters.filter(l => l && l.ownerId === u.uid);
-  }
+  const prefix = `letter-owners/${u.uid}/`;
+  const marker = `${prefix}.backfilled.json`;
+  const idx = (await store.list(prefix)).filter(p => p !== marker);
+  const indexed = await Promise.all(idx.map(p => {
+    const lid = p.split('/').pop().replace(/\.json$/, '');
+    return store.getJSON(letterPath(lid));
+  }));
+  const mine = indexed.filter(l => l && l.ownerId === u.uid);
+  if (await store.getJSON(marker)) return mine;
   const all = await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)));
-  const mine = all.filter(l => l && l.ownerId === u.uid);
+  const seen = new Set(mine.map(l => l.id));
+  for (const l of all) {
+    if (!l || l.ownerId !== u.uid || seen.has(l.id)) continue;
+    seen.add(l.id); mine.push(l);
+  }
   await Promise.all(mine.map(l =>
-    store.putJSON(`letter-owners/${u.uid}/${l.id}.json`, { letterId: l.id }).catch(() => {})));
+    store.putJSON(`${prefix}${l.id}.json`, { letterId: l.id }).catch(() => {})));
+  await store.putJSON(marker, { at: Date.now() }).catch(() => {});
   return mine;
 }
