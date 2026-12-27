@@ -27,6 +27,13 @@ async function call(method, path, { cookie, body } = {}) {
   check('privacy discloses admin account visibility',
     ui.includes('Admin & support') && ui.includes('admin can see account details'));
   check('admin UI renders accounts list', ui.includes('Accounts (${accounts.length})') && ui.includes('(no name given)'));
+  check('admin UI has Download CSV button', ui.includes('id="downloadAccountsCsv"') && ui.includes('>Download CSV</button>'));
+  check('CSV columns are account fields + counts only',
+    ui.includes("'Name','Email','Joined','Last active','Letters total','Letters published','Letters opened'") &&
+    ui.includes('a.name || \'\', a.email, iso(a.joinedAt), iso(a.lastActiveAt)'));
+  check('CSV escaping + formula guard + dated filename',
+    ui.includes('s.replace(/"/g, \'""\')') && ui.includes('spreadsheet formula guard') &&
+    ui.includes('letters-accounts-${stamp}.csv') && ui.includes('text/csv;charset=utf-8'));
 
   const anon = await call('GET', '/api/admin/accounts');
   check('anon accounts blocked 403', anon.status === 403);

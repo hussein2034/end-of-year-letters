@@ -807,6 +807,8 @@ async function admin() {
         ${block('Visitors by location', L.visitors)}${block('Accounts by location', L.accounts)}`; })()}
       <p class="note">Pageviews/referrers: Vercel dashboard → end-of-year-letters → Analytics.</p>
       <h2>Accounts (${accounts.length})</h2>
+      <button class="btn" id="downloadAccountsCsv" ${accounts.length ? '' : 'disabled'}>Download CSV</button>
+      <p class="note">Name, email, joined, last active and letter counts only.</p>
       ${accounts.length ? accounts.map(a => `<div class="card">
         <strong>${a.name ? esc(a.name) : esc(a.email.split('@')[0]) + ' <span class="note">(no name given)</span>'}</strong><br>
         <span class="sub" style="text-align:left">${esc(a.email)}</span>
@@ -819,6 +821,28 @@ async function admin() {
       <strong>${new Date(r.createdAt).toLocaleString()}</strong><p>${esc(r.reason)}</p>
       <p class="note">Letter ${esc(r.letterId)}</p></div>`).join('') : '<p class="sub">No reports. 🎉</p>'}
       <a class="btn ghost" href="#/dashboard">Back</a></div>`;
+    const csvBtn = document.getElementById('downloadAccountsCsv');
+    if (csvBtn) csvBtn.onclick = () => {
+      // Client-side from the admin-gated accounts data above: no letter
+      // content, recipient or PIN ever reaches this export.
+      const cell = v => {
+        let s = v == null ? '' : String(v);
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // spreadsheet formula guard
+        return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      };
+      const iso = t => t ? new Date(t).toISOString() : '';
+      const rows = [['Name','Email','Joined','Last active','Letters total','Letters published','Letters opened'],
+        ...accounts.map(a => [a.name || '', a.email, iso(a.joinedAt), iso(a.lastActiveAt),
+          a.letters, a.published, a.opened])];
+      const csv = '\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a');
+      const d = new Date();
+      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      a.href = url; a.download = `letters-accounts-${stamp}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
   } catch(e) { app.innerHTML = `<p class="err">${esc(e.message)}</p><a class="btn ghost" href="#/">Home</a>`; }
 }
 
