@@ -972,12 +972,35 @@ module.exports = async (req, res) => {
           ownLettersCount: own.length });
       }
       const userIds = new Set(users.map(a => a.id));
-      const orphans = Object.entries(byOwner).filter(([o]) => !userIds.has(o))
-        .map(([o, c]) => ({ ownerTail: String(o).slice(-4), letters: c.letters,
-          minCreated: c.minCreated, maxCreated: c.maxCreated }));
+      const campaigns = (await Promise.all((await store.list('business-campaigns/'))
+        .map(p => store.getJSON(p)))).filter(Boolean);
+      const orphans = [];
+      for (const [o, c] of Object.entries(byOwner)) {
+        if (userIds.has(o)) continue;
+        const mine = letters.filter(l => (l.ownerId || '(none)') === o);
+        const senderNames = {}, statuses = {};
+        for (const l of mine) {
+          const s = String(l.senderName || '(blank)').slice(0, 40);
+          senderNames[s] = (senderNames[s] || 0) + 1;
+          statuses[l.status || '?'] = (statuses[l.status || '?'] || 0) + 1;
+        }
+        const idxPaths = await store.list(`letter-owners/${o}/`);
+        orphans.push({ ownerTail: String(o).slice(-4), letters: c.letters,
+          published: c.published, opened: c.opened,
+          minCreated: c.minCreated, maxCreated: c.maxCreated,
+          senderNames, statuses,
+          photos: mine.reduce((n, l) => n + (l.photos || []).length, 0),
+          indexEntries: idxPaths.filter(p => !p.endsWith('.backfilled.json')).length,
+          marker: idxPaths.some(p => p.endsWith('.backfilled.json')),
+          campaigns: campaigns.filter(x => x.ownerId === o).length });
+      }
+      const adminClaims = (await Promise.all(
+        (await store.list(`user-claims/${sha(ADMIN_EMAIL)}/`)).map(p => store.getJSON(p))))
+        .filter(Boolean).map(c => c.createdAt);
       accounts.sort((x, y) => y.lettersByOwner - x.lettersByOwner);
       return send(res, 200, { totalUsers: users.length, totalLetters: letters.length,
-        accounts, orphans });
+        accounts: accounts.filter(a => a.email === ADMIN_EMAIL || a.lettersByOwner > 0),
+        orphans, adminClaims });
     }
     if (route === 'admin/stats') {
       const u = await currentUser(req);
