@@ -221,7 +221,7 @@ module.exports = async (req, res) => {
       const u = currentUser(req); if (!u) return send(res, 401, { error: 'Log in to save or publish.' });
       const b = await readBody(req);
       const letter = sanitize({
-        id: id(), ownerId: u.uid, status: 'draft', photos: [], tokenHash: null,
+        id: id(), ownerId: u.uid, status: 'draft', photos: [], tokenHash: null, rev: 0,
         attempts: { count: 0, lockedUntil: 0 }, openedAt: null, createdAt: Date.now(), updatedAt: Date.now(),
       }, b);
       await store.putJSON(letterPath(letter.id), letter);
@@ -231,6 +231,12 @@ module.exports = async (req, res) => {
     if (lm && method === 'PUT') {
       const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
       const b = await readBody(req);
+      // Stale-write guard: an autosave/editor holding an older revision must
+      // never overwrite a newer correction (the republish bug). Clients that
+      // send baseRev get a 409 + the current letter instead of reverting it.
+      if (b.baseRev !== undefined && Number(b.baseRev) !== (ctx.letter.rev || 0))
+        return send(res, 409, { error: 'This letter was updated since you opened it. We refreshed it — check the latest version, then save again.',
+          code: 'STALE_LETTER', letter: publicLetter(ctx.letter) });
       const letter = sanitize(ctx.letter, b);
       delete letter.pinHash; // name-only unlock: legacy PINs no longer apply
       // reorder / captions / notes for existing photos only
@@ -239,6 +245,7 @@ module.exports = async (req, res) => {
         letter.photos = b.photos.filter(p => byId[p.id]).slice(0, 5).map((p, i) =>
           ({ ...byId[p.id], caption: String(p.caption || '').slice(0, 120), note: String(p.note || '').slice(0, 600), order: i }));
       }
+      letter.rev = (letter.rev || 0) + 1;
       letter.updatedAt = Date.now();
       await store.putJSON(letterPath(letter.id), letter);
       return send(res, 200, { letter: publicLetter(letter) });
@@ -252,6 +259,27 @@ module.exports = async (req, res) => {
     if (pm && method === 'POST') {
       const ctx = await ownLetter(req, res, pm[1]); if (!ctx) return;
       const l = ctx.letter;
+      // Atomic edit+republish: the client may send the current editor fields
+      // with the publish request, so the correction and the (re)publish land
+      // in one server write — the same already-shared links then serve the
+      // corrected content, photos and style. A stale editor (old baseRev)
+      // is refused instead of reverting a newer correction.
+      const b = await readBody(req).catch(() => ({}));
+      const hasFields = b && ['recipient','nicknames','greeting','body','signature','openingStyle','replyEnabled','senderName','photos']
+        .some(k => b[k] !== undefined);
+      if (hasFields) {
+        if (b.baseRev !== undefined && Number(b.baseRev) !== (l.rev || 0))
+          return send(res, 409, { error: 'This letter was updated since you opened it. We refreshed it — check the latest version, then publish again.',
+            code: 'STALE_LETTER', letter: publicLetter(l) });
+        sanitize(l, b);
+        delete l.pinHash;
+        if (Array.isArray(b.photos)) {
+          const byId = Object.fromEntries(l.photos.map(p => [p.id, p]));
+          l.photos = b.photos.filter(p => byId[p.id]).slice(0, 5).map((p, i) =>
+            ({ ...byId[p.id], caption: String(p.caption || '').slice(0, 120), note: String(p.note || '').slice(0, 600), order: i }));
+        }
+        l.rev = (l.rev || 0) + 1;
+      }
       if (!norm(l.recipient) || !String(l.body || '').trim()) return send(res, 400, { error: 'Add the recipient name and letter first.' });
       const token = crypto.randomBytes(32).toString('base64url'); // 256-bit, unguessable
       // IMPORTANT: publishing a fresh link must NOT kill links already shared.
@@ -278,6 +306,7 @@ module.exports = async (req, res) => {
       const pathname = `photos/${l.id}/${pid}.${TYPES[mime]}`;
       await store.put(pathname, buf, mime);
       l.photos.push({ id: pid, path: pathname, mime, caption: String(b.caption || '').slice(0, 120), note: String(b.note || '').slice(0, 600), order: l.photos.length });
+      l.rev = (l.rev || 0) + 1;
       l.updatedAt = Date.now();
       await store.putJSON(letterPath(l.id), l);
       return send(res, 200, { letter: publicLetter(l) });
@@ -288,6 +317,7 @@ module.exports = async (req, res) => {
       const l = ctx.letter; const photo = l.photos.find(p => p.id === pd[2]);
       if (photo) await store.del(photo.path);
       l.photos = l.photos.filter(p => p.id !== pd[2]);
+      l.rev = (l.rev || 0) + 1; l.updatedAt = Date.now();
       await store.putJSON(letterPath(l.id), l);
       return send(res, 200, { letter: publicLetter(l) });
     }
@@ -381,15 +411,20 @@ module.exports = async (req, res) => {
       const b = await readBody(req);
       const names = [l.recipient, ...(l.nicknames || [])].map(norm);
       const nameOk = names.includes(norm(b.name));
+      // Re-read before writing attempts/openedAt so this whole-record write
+      // can never revert a correction the sender just saved/republished.
+      const fresh = await store.getJSON(letterPath(l.id)) || l;
+      fresh.attempts = fresh.attempts || { count: 0, lockedUntil: 0 };
       if (!nameOk) {
-        l.attempts.count += 1;
-        if (l.attempts.count >= 5) { l.attempts.lockedUntil = Date.now() + 15 * 60e3; l.attempts.count = 0; }
-        await store.putJSON(letterPath(l.id), l);
+        fresh.attempts.count += 1;
+        if (fresh.attempts.count >= 5) { fresh.attempts.lockedUntil = Date.now() + 15 * 60e3; fresh.attempts.count = 0; }
+        await store.putJSON(letterPath(fresh.id), fresh);
         return send(res, 403, { error: 'That name does not match this letter. Try again.' });
       }
-      l.attempts = { count: 0, lockedUntil: 0 };
-      if (!l.openedAt) { l.openedAt = Date.now(); l.status = 'opened'; }
-      await store.putJSON(letterPath(l.id), l);
+      fresh.attempts = { count: 0, lockedUntil: 0 };
+      if (!fresh.openedAt) { fresh.openedAt = Date.now(); fresh.status = 'opened'; }
+      await store.putJSON(letterPath(fresh.id), fresh);
+      Object.assign(l, fresh); // serve the newest content/style/photos
       const exp = Date.now() + 60 * 60e3; // signed photo links expire in 1 hour
       return send(res, 200, {
         recipient: l.recipient, greeting: l.greeting, body: l.body, signature: l.signature, openingStyle: l.openingStyle||'wax', replyEnabled: l.replyEnabled!==false, business: l.business||null, senderName: l.senderName||null,

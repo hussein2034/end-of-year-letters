@@ -78,7 +78,7 @@ async function api(path, opts = {}) {
   }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status;
+    const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status; e.data = d;
     // Storage/API failure is maintenance — never a missing letter.
     if (isUnavailable(e) && e.code !== 'OLD_LETTER_UNAVAILABLE')
       showMaintenancePopup(retry || (() => location.reload()));
@@ -358,14 +358,49 @@ async function editor(letterId) {
     if ($('#signature')) letter.signature = $('#signature').value;
     if ($('#reply-enabled')) letter.replyEnabled = $('#reply-enabled').checked;
   };
-  async function save(showMsg = true) {
+  // Serialize every editor mutation (autosave, explicit save, photo ops,
+  // publish) on one chain. Saves used to run concurrently: a slow autosave
+  // PUT holding the pre-correction text could land after the correction +
+  // republish and silently revert the letter, so recipients kept seeing the
+  // first published version. Now writes land in order, publish waits for
+  // the queue, and the server rejects stale revisions (baseRev) outright.
+  let chain = Promise.resolve();
+  const enqueue = fn => { const run = chain.then(fn); chain = run.then(() => {}, () => {}); return run; };
+  const EDITABLE = ['recipient','nicknames','greeting','body','signature','openingStyle','replyEnabled','senderName'];
+  async function doSave(showMsg = true) {
     collect();
     if (!me) { localStorage.setItem('draft', JSON.stringify(letter)); return; }
-    const body = { ...letter }; delete body.hasPin;
-    const d = letter.id ? await api('letters/' + letter.id, { method: 'PUT', body })
-                        : await api('letters', { method: 'POST', body });
-    letter = d.letter; localStorage.removeItem('draft');
+    const snapshot = JSON.parse(JSON.stringify(letter));
+    const body = { ...letter, baseRev: letter.rev || 0 }; delete body.hasPin;
+    let d;
+    try {
+      d = letter.id ? await api('letters/' + letter.id, { method: 'PUT', body })
+                    : await api('letters', { method: 'POST', body });
+    } catch (e) {
+      if (e.code === 'STALE_LETTER' && e.data && e.data.letter) {
+        letter = e.data.letter; draw(); // show the newest version, never revert it
+        if ($('#saved')) $('#saved').textContent = 'Updated elsewhere — refreshed to the latest version.';
+      }
+      throw e;
+    }
+    // Preserve edits typed while this save was in flight (they differ from
+    // the snapshot); the queued follow-up save persists them next.
+    const merged = { ...d.letter };
+    for (const k of EDITABLE)
+      if (JSON.stringify(letter[k]) !== JSON.stringify(snapshot[k])) merged[k] = letter[k];
+    const serverPhotos = d.letter.photos || [];
+    const localById = Object.fromEntries((letter.photos || []).map(p => [p.id, p]));
+    merged.photos = serverPhotos.map(p => localById[p.id]
+      ? { ...p, caption: localById[p.id].caption, note: localById[p.id].note } : p);
+    letter = merged; localStorage.removeItem('draft');
     if (showMsg && $('#saved')) $('#saved').textContent = '✓ Saved · now';
+  }
+  let saveQueued = null;
+  function save(showMsg = true) {
+    collect(); // capture the DOM now, before any step change
+    if (saveQueued) return saveQueued; // queued save collects latest at run time
+    saveQueued = enqueue(async () => { saveQueued = null; await doSave(showMsg); });
+    return saveQueued;
   }
   const autosave = () => { collect();
     if (!me) localStorage.setItem('draft', JSON.stringify(letter));
@@ -473,23 +508,34 @@ async function editor(letterId) {
       finally { btn.disabled = false; btn.textContent = 'Draft my letter with AI'; }
     };
     if ($('#file')) $('#file').onchange = upload;
-    document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      letter = (await api(`letters/${letter.id}/photos/${b.dataset.del}`, {method:'DELETE'})).letter; draw(); });
-    const move = async (i,d) => { const ps=[...letter.photos]; const j=i+d; if(j<0||j>=ps.length)return;
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => enqueue(async () => {
+      letter = (await api(`letters/${letter.id}/photos/${b.dataset.del}`, {method:'DELETE'})).letter; draw(); }));
+    const move = (i,d) => { const ps=[...letter.photos]; const j=i+d; if(j<0||j>=ps.length)return;
       [ps[i],ps[j]]=[ps[j],ps[i]];
       ps.forEach(p=>{ p.caption=document.querySelector(`[data-cap="${p.id}"]`).value;
                       p.note=document.querySelector(`[data-note="${p.id}"]`).value; });
-      letter=(await api('letters/'+letter.id,{method:'PUT',body:{photos:ps}})).letter; draw(); };
+      return enqueue(async () => {
+        letter=(await api('letters/'+letter.id,{method:'PUT',body:{photos:ps,baseRev:letter.rev||0}})).letter; draw(); }); };
     document.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>move(+b.dataset.up,-1));
     document.querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>move(+b.dataset.down,1));
-    document.querySelectorAll('[data-cap],[data-note]').forEach(el=>el.onchange=async()=>{
+    document.querySelectorAll('[data-cap],[data-note]').forEach(el=>el.onchange=()=>{
       const ps=letter.photos.map(p=>({id:p.id,
         caption:document.querySelector(`[data-cap="${p.id}"]`).value,
         note:document.querySelector(`[data-note="${p.id}"]`).value}));
-      letter=(await api('letters/'+letter.id,{method:'PUT',body:{photos:ps}})).letter; });
+      return enqueue(async () => {
+        letter=(await api('letters/'+letter.id,{method:'PUT',body:{photos:ps,baseRev:letter.rev||0}})).letter; }); });
     if ($('#publish')) $('#publish').onclick = async () => {
-      try { await save(false);
-        const { token } = await api(`letters/${letter.id}/publish`, { method:'POST' });
+      const btn = $('#publish'); btn.disabled = true;
+      try { clearTimeout(saveTimer);
+        // Wait for every queued save, then publish with the current editor
+        // fields in the same request: correction + republish land atomically
+        // and already-shared links serve the corrected letter.
+        const { token, letter: published } = await enqueue(async () => {
+          await doSave(false); collect();
+          return api(`letters/${letter.id}/publish`, { method:'POST',
+            body: { ...letter, baseRev: letter.rev || 0 } });
+        });
+        letter = published;
         const link = location.origin + '/l/' + token;
         $('#linkbox').innerHTML = `<input id="link" readonly value="${link}">
           <div class="row"><button class="btn small" id="copy">Copy link</button>
@@ -502,7 +548,8 @@ async function editor(letterId) {
             catch (e) { const i = $('#link'); i.focus(); i.select(); document.execCommand('copy'); }
             $('#copy').textContent='Copied ✓'; };
           if ($('#share')) $('#share').onclick = () => navigator.share({ title: 'A letter for you', text: 'A letter arrived for you:', url: link }).catch(()=>{});
-      } catch(e) { $('#err').textContent = e.message; }
+      } catch(e) { if ($('#err')) $('#err').textContent = e.message; }
+      finally { if (btn.isConnected) btn.disabled = false; }
     };
     if ($('#delletter')) $('#delletter').onclick = async () => {
       if (confirm('Delete this letter and its photos? The link will stop working.')) {
@@ -575,7 +622,7 @@ async function editor(letterId) {
       try {
         const blob = await preparePhoto(file);
         const data = await blobToDataURL(blob);
-        await new Promise((resolve, reject) => {
+        await enqueue(() => new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open('POST', `/api/letters/${letter.id}/photos`);
           xhr.setRequestHeader('Content-Type', 'application/json');
@@ -595,7 +642,7 @@ async function editor(letterId) {
           xhr.ontimeout = () => reject(new Error('Upload timed out. Retry on a stronger connection.'));
           xhr.timeout = 120000;
           xhr.send(JSON.stringify({ data }));
-        });
+        }));
         done++;
       } catch (err) { fail(err.message); break; }
     }
