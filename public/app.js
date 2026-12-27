@@ -38,6 +38,36 @@ function loadOpeningAssets(){
  return openingAssetsPromise;
 }
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
+/* Lazy enhancement modules (username/direct/nav physics/memory book):
+   never loaded on the visitor landing path, so boot stays light. */
+const PLUS_V='20261227a';
+let plusPromise=null, bookPromise=null;
+function loadPlus(){
+  if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
+  if(plusPromise) return plusPromise;
+  plusPromise=new Promise((resolve,reject)=>{
+    const css=document.createElement('link');css.rel='stylesheet';css.href='/plus.css?v='+PLUS_V;
+    document.head.appendChild(css);
+    const sc=document.createElement('script');sc.src='/letters-plus.js?v='+PLUS_V;sc.async=true;
+    sc.onload=()=>resolve(window.LettersPlus);sc.onerror=reject;
+    document.head.appendChild(sc);
+  });
+  return plusPromise;
+}
+function loadBook(){
+  if(window.MemoryBook) return Promise.resolve(window.MemoryBook);
+  if(bookPromise) return bookPromise;
+  bookPromise=loadPlus().then(()=>new Promise((resolve,reject)=>{
+    const sc=document.createElement('script');sc.src='/memory-book.js?v='+PLUS_V;sc.async=true;
+    sc.onload=()=>resolve(window.MemoryBook);sc.onerror=reject;
+    document.head.appendChild(sc);
+  }));
+  return bookPromise;
+}
+const idleLoadPlus=()=>{ if(!me) return;
+  const run=()=>loadPlus().then(x=>x&&x.enhanceNav()).catch(()=>{});
+  if(window.requestIdleCallback) requestIdleCallback(run,{timeout:2500}); else setTimeout(run,600);
+};
 const WA_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.9-4.45 9.9-9.91C21.94 6.45 17.5 2 12.04 2zm0 18.13a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 4.54 0 8.23 3.7 8.23 8.24 0 4.55-3.7 8.24-8.24 8.24zm4.52-6.16c-.25-.13-1.47-.72-1.69-.81-.23-.08-.4-.12-.56.13-.17.25-.64.8-.78.97-.15.16-.29.18-.54.06-.25-.13-1.05-.38-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.12-.15.16-.25.25-.41.08-.17.04-.31-.02-.43-.06-.13-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.6.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.16-.48-.28z"/></svg>';
 const MAIL_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>';
 function contactDeveloper() {
@@ -355,7 +385,7 @@ async function boot() {
   hideMaintenancePopup();
   me = (st && st.user) || null;
   if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
-  maybeShowMilestonePopup();
+  maybeShowMilestonePopup(); idleLoadPlus();
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {
@@ -373,10 +403,11 @@ function route() {
   if (q.get('l') || q.get('letter')) { recipient(cleanToken(q.get('l') || q.get('letter'))); scrollTo(0, 0); return; }
   const h = location.hash.replace(/^#\/?/, '');
   const [page, arg] = h.split('/');
-  ({ '': landing, home, write: () => editor(null), auth, dashboard, photos: photosPage, profile, inbox, business, guide: () => { home(); setTimeout(()=>startGuide(0),50); }, edit: () => editor(arg),
+  ({ '': landing, home, write: () => editor(null), auth, dashboard, photos: photosPage, profile, inbox, notifications, business, guide: () => { home(); setTimeout(()=>startGuide(0),50); }, edit: () => editor(arg),
      privacy, admin, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
   maybeShowMilestonePopup();
+  if(me) loadPlus().then(x=>{x.enhanceNav();x.placeIndicator(true);x.refreshBadge();}).catch(()=>{});
 }
 
 /* C1 landing */
@@ -588,7 +619,8 @@ async function editor(letterId) {
       <label>Signature</label><input id="signature" value="${esc(letter.signature)}" placeholder="With all my love, — H.">
       <p class="note" id="words"></p></div>`;
     if (step === 2) bodyHtml = `<h2>Photos &amp; notes</h2><p class="sub"><strong>Photos are optional.</strong> Add 0 to 5 Polaroids — you can continue with none, one, or any number up to five.</p>
-      <div id="photos">${(letter.photos||[]).map((p,i)=>`<div class="photo-row">
+      ${(letter.photos||[]).some(p=>!p.path)?'<p class="note">Pictures from the last opening were erased 24 hours after it was opened. The letter and notes stay. Add fresh pictures any time.</p>':''}
+      <div id="photos">${(letter.photos||[]).filter(p=>p.path).map((p,i)=>`<div class="photo-row">
         <img loading="lazy" decoding="async" class="thumb" src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt="">
         <div style="flex:1"><input data-cap="${p.id}" value="${esc(p.caption)}" placeholder="Caption">
         <input data-note="${p.id}" value="${esc(p.note)}" placeholder="Note on the back"></div>
@@ -602,7 +634,7 @@ async function editor(letterId) {
         <div class="bar" id="barwrap" hidden><i id="bar"></i></div><p class="err" id="perr"></p></div>` : '<p class="note">Five photos added — that is the full board.</p>'}`;
     if (step === 3) bodyHtml = `<h2>Preview as recipient</h2>${envelope('For ' + (letter.recipient||'…'))}
       <div class="paper"><div class="greet">${esc(letter.greeting)}</div>\n${esc(letter.body)}\n<div class="sig">${esc(letter.signature)}</div></div>
-      ${(letter.photos||[]).length ? `<div class="board">${(letter.photos||[]).map(p=>`<figure class="polaroid">
+      ${(letter.photos||[]).some(p=>p.path) ? `<div class="board">${(letter.photos||[]).filter(p=>p.path).map(p=>`<figure class="polaroid">
         <img src="/api/photo-owner?letter=${letter.id}&photo=${p.id}" alt=""><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>`
         : '<p class="note">No photos added — that is fine. You can still publish this letter.</p>'}`;
     if (step === 4) bodyHtml = `<h2>Publish &amp; share</h2><div class="card" style="text-align:center">
@@ -620,6 +652,7 @@ async function editor(letterId) {
       <button class="btn" id="publish">${letter.published?'Get a share link':'Publish letter'}</button>
       ${letter.published?'<button class="btn ghost" id="revoke-link" style="margin-top:10px">Revoke shared links</button>':''}
       <p class="note">They only need their name to open it. Revoking stops every link you have shared for this letter.</p></div>
+      ${me?'<div id="plus-direct"></div>':''}
       ${letter.id ? '<button class="btn danger" id="delletter">Delete this letter</button>' : ''}`;
     app.innerHTML = `<div class="fade">${head}${bodyHtml}
       <div class="row editor-nav">
@@ -630,6 +663,9 @@ async function editor(letterId) {
         : 'Continue →'}</button>`:''}
       </div><p class="note"><a href="#/${me?'dashboard':''}">${me?'My letters':'Home'}</a></p></div>${me?nav('create'):''}`;
     app.querySelectorAll('input,textarea').forEach(el => el.oninput = autosave);
+    if(step===4&&me&&$('#plus-direct')) loadPlus().then(x=>x.editorDirect($('#plus-direct'),{
+      ensureSaved:async()=>{collect();await save(false);return letter;},
+      onSent:l=>{if(l)letter={...letter,...l};}})).catch(()=>{});
     wireStylePicker('data-style',id=>{letter.openingStyle=id;autosave();});
     if ($('#words')) { const w=()=>$('#words').textContent = ($('#body').value.trim().split(/\s+/).filter(Boolean).length)+' words'; $('#body').addEventListener('input',w); w(); }
     if ($('#back')) $('#back').onclick = async () => { clearTimeout(saveTimer); await save(false).catch(()=>{}); step--; draw(); };
@@ -847,7 +883,8 @@ function resetPassword(token) {
 function privacy() {
   app.innerHTML = `<div class="fade"><p class="eyebrow">Privacy</p><h2>Your letters stay yours</h2>
   ${[['Only you','Each account can reach only its own letters and photos. This is enforced on the server for every request.'],
-     ['Private photos','Photos are stored privately. Recipients see them through signed links that expire after one hour, issued only after the name check passes.'],
+     ['Private photos','Photos are stored privately. Recipients see them through signed links that expire after one hour, issued only after the name check passes. Pictures are erased from storage 24 hours after a letter is first opened; the letter text and picture notes stay.'],
+     ['Usernames & direct letters','If you claim a username, people can search for it (unless your profile is private) and send letters to your inbox. You control direct and anonymous letters in Profile, and can block or report senders. Anonymous senders stay hidden from you; we keep their account internally only to enforce blocks, reports and rate limits.'],
      ['Name check','The recipient name is checked on the server before any letter content is sent, and repeated wrong tries lock the letter for a while.'],
      ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name.'],
      ['AI drafting','If you use Draft with AI, only the name, relationship, tone and details you type in that box are sent to Google Gemini to create the draft. Do not add anything you would not want processed by an AI service. Drafts are editable and are only saved when you save the letter.'],
@@ -988,18 +1025,32 @@ function showLetter(token, d) { // R4
   app.innerHTML = `<div class="fade">${homeBtn()}<h2 class="page-title">A letter for you</h2>
     <p class="sub">For ${esc(d.recipient)} · December 2026</p>
     <div class="paper paper-${d.openingStyle||'wax'}"><div class="greet">${esc(d.greeting)}</div>\n${esc(d.body)}\n<div class="sig">${esc(d.signature)}</div></div>
-    ${d.photos.length ? '<button class="btn" id="photos" style="margin-top:18px">See the photos →</button>'
-                      : '<button class="btn" id="done" style="margin-top:18px">Seal it back</button>'}</div>`;
-  const go = () => d.photos.length ? showBoard(token, d) : showEnd(token, d);
+    ${d.photos.length ? '<button class="btn" id="photos" style="margin-top:18px">Open the memory book →</button>'
+                      : '<button class="btn" id="done" style="margin-top:18px">Seal it back</button>'}
+    ${d.photoState==='available'&&d.photosExpireAt?`<p class="note">Pictures erase ${new Date(d.photosExpireAt).toLocaleString()} — 24 hours after opening. The letter and notes stay.</p>`:''}
+    ${d.photoState==='erased'?'<p class="note">Pictures were erased 24 hours after opening. The letter and notes stay in the memory book.</p>':''}
+    <div id="mb-root"></div></div>`;
+  const go = () => d.photos.length ? openMemoryBook(token, d) : showEnd(token, d);
   ($('#photos') || $('#done')).onclick = go;
   if(d.replyEnabled!==false){const b=document.createElement('button');b.className='btn ghost';b.style.marginTop='10px';
    b.textContent='Reply with a letter ↩';b.onclick=()=>replyComposer(token,d);app.querySelector('.fade').appendChild(b);
    const n=document.createElement('p');n.className='reply-note';n.innerHTML='↩ Replies are open — write back on this same link, no new link needed. Your reply lands in their inbox.';app.querySelector('.fade').appendChild(n);}
 }
-function showBoard(token, d) { // R5 + R6
+async function openMemoryBook(token, d) {
+  try {
+    const MB = await loadBook();
+    const root = $('#mb-root');
+    if (!root) return showBoard(token, d);
+    root.innerHTML = '';
+    const book = MB.mount(root, d, { onReply: () => replyComposer(token, d) });
+    if (book) { book.open(); return; }
+    showBoard(token, d);
+  } catch (e) { showBoard(token, d); } // board remains the fallback
+}
+function showBoard(token, d) { // R5 + R6 fallback
   app.innerHTML = `<div class="fade">${homeBtn()}<p class="eyebrow">The photo board</p><h2>Tap a photo to flip it</h2>
     <div class="board">${d.photos.map((p,i)=>`<figure class="polaroid" data-i="${i}" style="animation-delay:${i*120}ms">
-      <img src="${p.url}" alt="" loading="lazy" decoding="async"><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>
+      ${p.url?`<img src="${p.url}" alt="" loading="lazy" decoding="async">`:'<div class="photo-expired-note">Pictures expired</div>'}<figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>
     <button class="btn" id="done">Seal it back</button></div>`;
   document.querySelectorAll('.polaroid').forEach(el => el.onclick = () => flipPhoto(token, d, +el.dataset.i));
   $('#done').onclick = () => showEnd(token, d);
@@ -1007,7 +1058,7 @@ function showBoard(token, d) { // R5 + R6
 function flipPhoto(token, d, i) {
   const p = d.photos[i];
   app.innerHTML = `<div class="fade"><div class="flip" id="flip"><div class="flip-inner">
-    <div class="face"><img src="${p.url}" alt="" loading="lazy" decoding="async"><p class="sig" style="text-align:center">${esc(p.caption)}</p></div>
+    <div class="face">${p.url?`<img src="${p.url}" alt="" loading="lazy" decoding="async">`:'<p class="sig" style="text-align:center">Pictures expired — erased 24 hours after opening.</p>'}<p class="sig" style="text-align:center">${esc(p.caption)}</p></div>
     <div class="face back">${esc(p.note || '—')}</div></div></div>
     <p class="dots">${d.photos.map((_,j)=>j===i?'●':'○').join('')}</p>
     <p class="note">Tap the photo to flip</p>
@@ -1052,9 +1103,22 @@ function replyComposer(token,d){
 }
 
 /* ===== App update: bottom nav, inbox, business, guide, opening styles ===== */
-const NAV=[['home','⌂','Home','#/home'],['letters','✉','Letters','#/dashboard'],['create','＋','Create','#/write'],['business','▦','Business','#/business'],['profile','◉','Profile','#/profile']];
+const NAV_ICON={
+ home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg>',
+ letters:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/></svg>',
+ create:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+ business:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5M3 13h18M10 13v1.5h4V13"/></svg>',
+ bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>'};
+const NAV=[['home','Home','#/home'],['letters','Letters','#/dashboard'],['create','Create','#/write'],['business','Business','#/business']];
 function nav(active){ if(!me||isRecipientRoute())return '';
- return `<nav class="bottom-nav">${NAV.map(([k,i,l,h])=>`<a class="${k===active?'on':''} ${k==='create'?'create-tab':''}" href="${h}"><span>${i}</span>${l}</a>`).join('')}</nav>`;}
+ const initials=esc(((me.name||me.email||'?').trim().split(/\s+/).slice(0,2).map(w=>(w[0]||'').toUpperCase()).join(''))||'?');
+ return `<nav class="dock" aria-label="Primary"><div class="nav-main">
+  <span class="nav-indicator" aria-hidden="true"></span>
+  ${NAV.map(([k,l,h])=>`<a class="${k===active?'on':''}" href="${h}" ${k===active?'aria-current="page"':''}>${NAV_ICON[k]}<span>${l}</span></a>`).join('')}
+  </div><div class="nav-side">
+  <a class="nav-bell ${active==='notifications'?'on':''}" href="#/notifications" aria-label="Notifications">${NAV_ICON.bell}<span class="badge" hidden></span></a>
+  <a class="nav-avatar ${active==='profile'?'on':''}" href="#/profile" aria-label="Profile">${initials}</a>
+  </div></nav>`;}
 function shell(active,html){app.innerHTML=`<div class="fade">${html}</div>${nav(active)}`;
  const g=$('#guide-link'); if(g)g.onclick=e=>{e.preventDefault();startGuide(0);};}
 async function home(){
@@ -1071,11 +1135,13 @@ async function home(){
  ${letters.length?letters.slice(0,3).map(l=>`<a class="card row-card" href="#/edit/${l.id}"><span class="seal-ava">✦</span>
    <span class="lc-main"><strong>For ${esc(l.recipient||'Untitled')}</strong><span class="lc-meta">${esc(l.status)}${(l.photos||[]).length?' · photos added':''}</span></span><span class="chev">›</span></a>`).join('')
  :'<div class="card"><p class="sub">No letters yet.</p><a href="#/write">Create your first →</a></div>'}
+ <div id="plus-search"></div>
  <a class="prompt-card" href="#/write"><p class="eyebrow">✦ Today's prompt</p>
  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></a>
  <div class="card"><strong>For business owners</strong><p class="sub">Appreciate customers with branded letters. 10 free sends a month.</p><a href="#/business">Business templates →</a></div>
  ${contactDeveloper()}`);
  wireHeroCycle(); wireGreeting();
+ loadPlus().then(x=>x.homeSearch($('#plus-search'))).catch(()=>{});
  maybeGuide();
 }
 async function photosPage(){ if(!me)return location.hash='#/auth';
@@ -1088,6 +1154,7 @@ function profile(){ if(!me)return location.hash='#/auth';
  shell('profile',`<h2 class="page-title">Profile</h2><p class="sub">Your letters, your rules</p>
  <div class="card profile-card"><span class="avatar">${esc((me.name||me.email||'H')[0].toUpperCase())}</span>
  <div><strong>${esc(me.name||me.email)}</strong><p class="lc-meta">${esc(me.email)}</p></div></div>
+ <div id="plus-profile"></div>
  <div class="menu-card">
  <a href="#/dashboard"><span>✉</span>My letters &amp; drafts<b>›</b></a>
  <a href="#/inbox"><span>♡</span>Replies inbox<b>›</b></a>
@@ -1105,6 +1172,7 @@ function profile(){ if(!me)return location.hash='#/auth';
  <p class="note"><a href="#" id="delacct2">Delete account</a></p>
  ${contactDeveloper()}
  <p class="copyright">© Iconic Kreation 2026</p>`);
+ loadPlus().then(x=>x.profileSettings($('#plus-profile'))).catch(()=>{});
  $('#tour').onclick=e=>{e.preventDefault();startGuide(0);};
  $('#change-pw').onclick=async()=>{try{await api('auth/change-password',{method:'POST',
    body:{currentPassword:$('#cur-pass').value,newPassword:$('#new-pass').value}});
@@ -1116,6 +1184,7 @@ async function inbox(){ if(!me)return location.hash='#/auth';
  skeleton('list','letters');
  const {threads,notifications}=await api('inbox');
  shell('letters',`${homeBtn('#/home')}<h2 class="page-title">Inbox</h2><p class="sub">${threads.length} thread${threads.length===1?'':'s'} · replies, right under yours</p>
+ <div id="plus-direct-inbox"></div>
  ${notifications.length?notifications.slice(0,8).map(n=>`<div class="card notif-card"><span class="seal-ava">${n.type==='reply'?'↩':'✉'}</span><div><strong>${esc(n.text)}</strong><p class="lc-meta">${new Date(n.at).toLocaleDateString()}</p></div><i class="dot"></i></div>`).join(''):''}
  ${threads.length?threads.map(t=>`<div class="card thread"><strong>${esc(t.letter.recipient||'Letter')}</strong>
  <span class="pill ${t.letter.status}">${t.letter.status}</span>
@@ -1123,7 +1192,24 @@ async function inbox(){ if(!me)return location.hash='#/auth';
  ${t.replies.length?t.replies.map(r=>`<div class="reply-card"><p class="eyebrow" style="text-align:left">✦ ${esc(r.fromName)} replied · ${new Date(r.createdAt).toLocaleString()}</p>
  <div class="paper mini"><div class="greet">${esc(r.greeting)}</div>${esc(r.body)}<div class="sig">${esc(r.signature)}</div></div></div>`).join('')
  :'<p class="note">No reply yet. Replies on the same link land here.</p>'}</div>`).join('')
- :'<div class="card"><p class="sub">No letters yet.</p><a class="btn" href="#/write">Write a letter</a></div>'}`);}
+ :'<div class="card"><p class="sub">No letters yet.</p><a class="btn" href="#/write">Write a letter</a></div>'}`);
+ loadPlus().then(x=>x.directInbox($('#plus-direct-inbox'),showDirectLetter)).catch(()=>{});}
+function showDirectLetter(item,d){
+ shell('letters',`${homeBtn('#/inbox')}<h2 class="page-title">A letter for you</h2>
+ <p class="sub">${item.anonymous?'From Anonymous':esc(item.fromDisplayName||('@'+(item.fromUsername||'')))}</p>
+ <div class="paper paper-${d.openingStyle||'wax'}"><div class="greet">${esc(d.greeting)}</div>\n${esc(d.body)}\n<div class="sig">${esc(d.signature)}</div></div>
+ ${d.photos&&d.photos.length?'<button class="btn" id="d-photos" style="margin-top:18px">Open the memory book →</button>':''}
+ ${d.photoState==='available'&&d.photosExpireAt?`<p class="note">Pictures erase ${new Date(d.photosExpireAt).toLocaleString()} — 24 hours after opening. The letter and notes stay.</p>`:''}
+ <div id="mb-root"></div>
+ ${!item.anonymous&&item.fromUsername?'<button class="btn ghost" id="d-reply" style="margin-top:10px">Reply to @'+esc(item.fromUsername)+'</button>':''}
+ <a class="btn ghost" href="#/inbox" style="margin-top:10px">Back to inbox</a>`);
+ if($('#d-photos'))$('#d-photos').onclick=()=>openMemoryBook(null,{...d,recipient:d.recipient||'you'});
+ if($('#d-reply'))$('#d-reply').onclick=()=>{sessionStorage.setItem('direct-to',item.fromUsername);location.hash='#/write';};
+}
+async function notifications(){ if(!me)return location.hash='#/auth';
+ shell('notifications',`${homeBtn('#/home')}<h2 class="page-title">Notifications</h2>
+ <p class="sub">Direct letters, replies and openings</p><div id="plus-notifs"></div>`);
+ loadPlus().then(x=>x.notificationsPage($('#plus-notifs'),()=>location.hash='#/inbox')).catch(()=>{});}
 const GUIDE=[['Create','Tap Create to start a letter.'],['Add your recipient','Their name unlocks the letter. Nicknames work too.'],
 ['AI draft, your words','Pick a relationship and tone; edit every word.'],['Add photos & notes','Optional 0–5 Polaroids with captions and notes on the back.'],
 ['Seal & share','Choose an opening style, publish, share one private link.'],['Replies land in your inbox','They reply on the same link — no new link needed.'],
