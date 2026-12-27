@@ -111,6 +111,49 @@ const oldUnavailable = res => send(res, 503, {
   error: 'Under maintenance — this letter is temporarily unavailable while we restore older letters. Your letters are safe.',
   code: 'OLD_LETTER_UNAVAILABLE' });
 
+
+// ---------- aggregate locations (Vercel geo headers, counts only) ----------
+// Country/region/city from x-vercel-ip-* headers are counted in aggregate
+// ONLY: the IP address and latitude/longitude headers are never read or
+// stored, and counts are never tied to an account, email or letter.
+function geoFromHeaders(req) {
+  const clean = (v, max) => {
+    let t = String(v || '');
+    try { t = decodeURIComponent(t); } catch (e) {}
+    return t.replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  };
+  const cc = String(req.headers['x-vercel-ip-country'] || '').toUpperCase();
+  return {
+    country: /^[A-Z]{2}$/.test(cc) ? cc : 'Unknown',
+    region: clean(req.headers['x-vercel-ip-country-region'], 40) || 'Unknown',
+    city: clean(req.headers['x-vercel-ip-city'], 60) || 'Unknown',
+  };
+}
+async function recordGeo(kind, req) {
+  try {
+    const g = geoFromHeaders(req);
+    const path = `stats/geo/${kind}.json`;
+    const cur = await store.getJSON(path) ||
+      { since: Date.now(), total: 0, countries: {}, regions: {}, cities: {} };
+    const bump = (obj, key) => {
+      const k = (key in obj || Object.keys(obj).length < 200) ? key : 'Other';
+      obj[k] = (obj[k] || 0) + 1;
+    };
+    cur.total = (cur.total || 0) + 1;
+    bump(cur.countries, g.country);
+    bump(cur.regions, g.region === 'Unknown' ? 'Unknown' : `${g.region}, ${g.country}`);
+    bump(cur.cities, g.city === 'Unknown' ? 'Unknown' : `${g.city}, ${g.country}`);
+    await store.putJSON(path, cur);
+  } catch (e) { console.error('geo aggregate failed', e && e.message); }
+}
+function topGeo(doc) {
+  const top = obj => Object.entries(obj || {}).sort((a, b) => b[1] - a[1])
+    .slice(0, 10).map(([name, count]) => ({ name, count }));
+  if (!doc) return { since: null, total: 0, countries: [], regions: [], cities: [] };
+  return { since: doc.since || null, total: doc.total || 0,
+    countries: top(doc.countries), regions: top(doc.regions), cities: top(doc.cities) };
+}
+
 module.exports = async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const route = (url.searchParams.get('path') || url.pathname.replace(/^\/api\//, '')).replace(/^\//, '');
@@ -136,6 +179,7 @@ module.exports = async (req, res) => {
       const now = Date.now();
       const user = { id: id(), email, displayName, passHash: hashSecret(b.password), createdAt: now, lastActiveAt: now };
       await store.putJSON(userPath(email), user);
+      await recordGeo('accounts', req); // aggregate only, not tied to this account
       return send(res, 200, { email, name: displayName }, { 'Set-Cookie': sessionCookie(user) });
     }
     if (route === 'auth/login' && method === 'POST') {
@@ -498,6 +542,7 @@ module.exports = async (req, res) => {
       const p = `stats/visits/${day}.json`;
       const cur = await store.getJSON(p);
       await store.putJSON(p, { day, count: (cur && cur.count || 0) + 1 });
+      await recordGeo('visitors', req);
       return send(res, 200, { ok: true, counted: true });
     }
     if (route === 'admin/migrate-blob' && method === 'POST') {
@@ -538,9 +583,12 @@ module.exports = async (req, res) => {
         letters++; photos += (l.photos || []).length;
         if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
       }
+      const [geoVisitors, geoAccounts] = await Promise.all([
+        store.getJSON('stats/geo/visitors.json'), store.getJSON('stats/geo/accounts.json')]);
       return send(res, 200, { stats: {
         visits, visitsToday: byDay[today] || 0, visitsLast7Days: last7,
         users, letters, draft, published, opened, photos, reports,
+        locations: { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) },
       } });
     }
     if (route === 'admin/accounts') {

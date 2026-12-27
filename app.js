@@ -617,8 +617,8 @@ function privacy() {
      ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name (and PIN, if set).'],
      ['AI drafting','If you use Draft with AI, only the name, relationship, tone and details you type in that box are sent to Google Gemini to create the draft. Do not add anything you would not want processed by an AI service. Drafts are editable and are only saved when you save the letter.'],
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
-     ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any PIN or password.'],
-     ['Analytics','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total — no IP address, device details, email or letter content is stored for analytics.'],
+     ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any PIN or password. Location totals (below) are aggregate only and are never shown next to your name or email.'],
+     ['Analytics & locations','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total. We also count approximate location — country, region and city from Vercel\'s network headers — as aggregate totals for visitors and new accounts, so the admin can see which places people write from. Your IP address and precise location are never stored, and location counts are not tied to your account, email or letters.'],
      ['Deletion','Delete a letter or your whole account any time — photos and links are removed with it.']]
     .map(([t,b])=>`<div class="card"><strong>${t}</strong><p class="sub" style="text-align:left">${b}</p></div>`).join('')}
   <a class="btn ghost" href="#/">Back</a></div>${me?nav('profile'):''}`;
@@ -643,6 +643,19 @@ async function admin() {
       ${card('Reports', stats.reports)}</div>
       ${stats.visitsLast7Days.length ? `<div class="card"><strong>Visits by day</strong>
         ${stats.visitsLast7Days.map(d => `<p class="sub" style="text-align:left">${esc(d.day)} — ${d.count}</p>`).join('')}</div>` : ''}
+      ${(() => { const L = stats.locations || {}; const since = (L.visitors && L.visitors.since) || (L.accounts && L.accounts.since);
+        const countryName = c => { try { return c === 'Unknown' ? c : `${new Intl.DisplayNames(['en'],{type:'region'}).of(c)} (${c})`; } catch(e) { return c; } };
+        const rows = (list, fmt) => list && list.length
+          ? list.map(x => `<p class="sub" style="text-align:left">${esc(fmt ? fmt(x.name) : x.name)} — ${x.count}</p>`).join('')
+          : '<p class="sub" style="text-align:left">No data yet.</p>';
+        const block = (title, d) => `<div class="card"><strong>${title} (${(d && d.total) || 0})</strong>
+          <p class="note" style="text-align:left">Top countries</p>${rows(d && d.countries, countryName)}
+          <p class="note" style="text-align:left">Top cities</p>${rows(d && d.cities)}
+          <p class="note" style="text-align:left">Top regions</p>${rows(d && d.regions)}</div>`;
+        return `<h2>Locations</h2>
+        <p class="note" style="text-align:left">Approximate country/region/city, aggregate counts only —
+        no IP addresses, never tied to an account or email.${since ? ` Counting since ${fmtDate(since)}; earlier visits and accounts cannot be backfilled.` : ' Counting starts with the next visit or signup.'}</p>
+        ${block('Visitors by location', L.visitors)}${block('Accounts by location', L.accounts)}`; })()}
       <p class="note">Pageviews/referrers: Vercel dashboard → end-of-year-letters → Analytics.</p>
       <h2>Accounts (${accounts.length})</h2>
       ${accounts.length ? accounts.map(a => `<div class="card">
