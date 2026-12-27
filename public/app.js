@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228b';
+const PLUS_V='20261228c';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -283,7 +283,9 @@ function stopHeroCycle(){
  if(heroCycleObserver){heroCycleObserver.disconnect();heroCycleObserver=null;}
 }
 function heroCycle(){
- loadOpeningAssets();
+ // Defer 96KB-gzip artwork until idle so it never competes with boot/fonts.
+ if(window.requestIdleCallback) requestIdleCallback(()=>loadOpeningAssets(),{timeout:1800});
+ else setTimeout(loadOpeningAssets,900);
  return `<div class="hero-cycle" data-hero-cycle data-style="wax" role="img"
    aria-label="Four opening styles: Classic wax, Old tri-fold, Scroll and Modern black">
   ${OPENING_STYLES.map((x,i)=>`<img class="hero-cycle-img${i===0?' on':''}" data-hero-img="${x.id}"
@@ -407,7 +409,7 @@ function route() {
      privacy, admin, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
   maybeShowMilestonePopup();
-  if(me) loadPlus().then(x=>{x.enhanceNav();x.placeIndicator(true);x.refreshBadge();}).catch(()=>{});
+  if(me&&window.LettersPlus){LettersPlus.enhanceNav();LettersPlus.placeIndicator(true);LettersPlus.refreshBadge();} else if(me) idleLoadPlus();
 }
 
 /* C1 landing */
