@@ -1016,7 +1016,16 @@ module.exports = async (req, res) => {
     // ---------- profile / username / search / direct ----------
     if (route === 'profile/me' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
-      const prof = await repairUsernameRecord(await store.getJSON(profilePath(u.uid)));
+      let prof = await repairUsernameRecord(await store.getJSON(profilePath(u.uid)));
+      if (!prof || !prof.username) {
+        // Reverse repair: username record exists but profile lost it
+        // (partial claim / older build) — Profile must still show it.
+        const names = (await store.list('usernames/')).map(x => x.slice(10, -5));
+        for (const n of names) {
+          const rec = await store.getJSON(usernamePath(n));
+          if (rec && rec.uid === u.uid) { prof = await repairProfileForUsername(n, u.uid); break; }
+        }
+      }
       return send(res, 200, { profile: prof ? { ...publicProfile(prof),
         directFrom: prof.directFrom || 'everyone' }
         : { ...publicProfile(defaultProfile(u)), directFrom: 'everyone' } });
