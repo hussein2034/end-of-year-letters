@@ -201,10 +201,10 @@
       <div class="plus-row"><span class="plus-ava">${esc(prof.initials)}</span>
       <div><strong>${esc(prof.displayName || 'Your profile')}</strong>
       <p class="lc-meta">${prof.username ? '@' + esc(prof.username) : 'No username yet — claim one to receive direct letters'}</p></div></div>
-      <label>Username</label>
-      <div class="row"><input id="pf-username" value="${esc(prof.username || '')}" placeholder="e.g. amara.writes" autocomplete="off">
+      ${prof.username ? `<label>Username</label><p class="plus-username">@${esc(prof.username)}</p><input type="hidden" id="pf-username" value="${esc(prof.username)}">` : `<label>Username</label>
+      <div class="row"><input id="pf-username" value="" placeholder="e.g. amara.writes" autocomplete="off">
       <button type="button" class="btn small" id="pf-claim">Claim</button></div>
-      <p class="note" id="pf-avail"></p>
+      <p class="note" id="pf-avail"></p>`}
       <label>Display name</label><input id="pf-name" value="${esc(prof.displayName || '')}" maxlength="80">
       <label>Bio</label><input id="pf-bio" value="${esc(prof.bio || '')}" maxlength="200" placeholder="A line about you">
       ${toggle('pf-public', 'Public profile', 'People can find you by username search', prof.visibility === 'public')}
@@ -218,7 +218,7 @@
       <div id="pf-blocks"></div></div>`;
     const err = root.querySelector('#pf-err');
     let availTimer = 0;
-    root.querySelector('#pf-username').addEventListener('input', e => {
+    root.querySelector('#pf-username').addEventListener('input', e => { if(!root.querySelector('#pf-avail')) return;
       clearTimeout(availTimer);
       const v = e.target.value.trim();
       if (v.length < 3) { root.querySelector('#pf-avail').textContent = ''; return; }
@@ -230,7 +230,7 @@
         } catch (x) { /* optional */ }
       }, 300);
     });
-    root.querySelector('#pf-claim').onclick = async () => {
+    const claimBtn=root.querySelector('#pf-claim'); if(claimBtn) claimBtn.onclick = async () => {
       err.textContent = '';
       try {
         const d = await api('profile/username', { method: 'POST',
