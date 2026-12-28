@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const store = require('../lib/store');
 const blobMigrate = require('../lib/blob-migrate');
+const push = require('../lib/push');
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'husseinkuti2020@gmail.com').toLowerCase();
 // Fail closed: a missing SESSION_SECRET in production must never fall back
@@ -441,6 +442,26 @@ async function notifyUser(uid, n) {
   await store.putJSON(notifPath(uid, rec.id), rec);
   return rec;
 }
+// Browser push for direct-letter arrival. Opt-in subscriptions live at
+// push-subs/<uid>/<endpoint-hash>.json; expired ones are pruned on send.
+// Push failure never blocks delivery of the letter itself.
+const pushSubPath = (uid, endpoint) => `push-subs/${uid}/${sha(endpoint)}.json`;
+async function sendDirectPush(uid, anonymous, fromName) {
+  try {
+    const paths = await store.list(`push-subs/${uid}/`);
+    if (!paths.length) return;
+    const payload = { title: 'A letter arrived',
+      body: anonymous ? 'Anonymous sent you a letter. Tap to open your inbox.'
+        : `${fromName || 'Someone'} sent you a letter. Tap to open your inbox.`,
+      url: '/#/inbox', tag: 'direct-letter' };
+    await Promise.all(paths.map(async path => {
+      const sub = await store.getJSON(path);
+      if (!sub || !sub.endpoint) return;
+      const r = await push.sendPush(sub, payload);
+      if (r.expired) await store.del(path).catch(() => {});
+    }));
+  } catch (e) { /* push is best-effort */ }
+}
 const publicInboxItem = i => i.anonymous ? {
   id: i.id, anonymous: true, fromUsername: null, fromDisplayName: 'Anonymous',
   preview: '', state: i.state, createdAt: i.createdAt, openedAt: i.openedAt || null,
@@ -810,6 +831,7 @@ module.exports = async (req, res) => {
       await store.del(profilePath(u.uid));
       for (const p of await store.list(`inbox/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`notifications/${u.uid}/`)) await store.del(p);
+      for (const p of await store.list(`push-subs/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`blocks/${u.uid}/`)) await store.del(p);
       await store.del(userPath(u.email)); // sessions die with the record
       return send(res, 200, { ok: true }, { 'Set-Cookie': clearCookie() });
@@ -1460,6 +1482,8 @@ module.exports = async (req, res) => {
           : { kind: 'direct-letter', inboxId: item.id, anonymous: false,
               fromUsername: item.fromUsername, fromDisplayName: item.fromDisplayName,
               text: `${item.fromDisplayName || '@' + (item.fromUsername || 'someone')} sent you a letter` });
+        await sendDirectPush(target.uid, anonymous,
+          item.fromDisplayName || (item.fromUsername ? '@' + item.fromUsername : null));
         l.directDeliveries = [...(l.directDeliveries || []),
           { uid: target.uid, itemId: item.id, username: target.username, anonymous,
             copyLetterId: copy ? copy.id : null, sentAt: Date.now() }].slice(-20);
@@ -1543,6 +1567,35 @@ module.exports = async (req, res) => {
         if (rec && (rec.id === b.id ||
             sha(`${u.uid}:${rec.blockedUid}`).slice(0, 16) === b.id)) await store.del(x);
       }
+      return send(res, 200, { ok: true });
+    }
+    if (route === 'push/vapid-public' && method === 'GET') {
+      const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
+      const keys = await push.vapidKeys();
+      return send(res, 200, { publicKey: keys.publicKey });
+    }
+    if (route === 'push/subscribe' && method === 'POST') {
+      const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
+      const b = await readBody(req);
+      const sub = b.subscription || b;
+      if (!sub || !push.validEndpoint(sub.endpoint || '') ||
+          !sub.keys || String(sub.keys.p256dh || '').length < 40 ||
+          String(sub.keys.auth || '').length < 16)
+        return send(res, 400, { error: 'Invalid push subscription.' });
+      const existing = await store.list(`push-subs/${u.uid}/`);
+      if (existing.length >= 10 && !existing.includes(pushSubPath(u.uid, sub.endpoint)))
+        return send(res, 400, { error: 'Too many devices subscribed.' });
+      await store.putJSON(pushSubPath(u.uid, sub.endpoint), {
+        endpoint: sub.endpoint,
+        keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+        createdAt: Date.now(),
+      });
+      return send(res, 200, { ok: true });
+    }
+    if (route === 'push/unsubscribe' && method === 'POST') {
+      const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
+      const b = await readBody(req);
+      if (b.endpoint) await store.del(pushSubPath(u.uid, String(b.endpoint)));
       return send(res, 200, { ok: true });
     }
     if (route === 'notifications' && method === 'GET') {

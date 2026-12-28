@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228r';
+const PLUS_V='20261228s';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -476,6 +476,39 @@ function route() {
   if(me&&window.LettersPlus){LettersPlus.enhanceNav();LettersPlus.placeIndicator(true);LettersPlus.refreshBadge();} else if(me) idleLoadPlus();
 }
 
+
+
+/* Browser push opt-in (direct-letter arrival). SW registers only on tap. */
+function pushCard(){return `<div class="card" id="push-card"><strong>Push notifications</strong>
+ <p class="sub">Get notified the moment a letter lands in your inbox, even when the app is closed.</p>
+ <p class="err" id="push-err"></p>
+ <button class="btn ghost" id="push-toggle" type="button">Checking…</button></div>`;}
+function urlB64ToBytes(s){const pad='='.repeat((4-s.length%4)%4);const raw=atob((s+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
+async function wirePushCard(){
+ const btn=$('#push-toggle'); if(!btn)return;
+ const err=m=>{const e=$('#push-err');if(e)e.textContent=m||'';};
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+   btn.textContent='Not supported on this browser';btn.disabled=true;return;}
+ let reg=null,sub=null;
+ try{reg=await navigator.serviceWorker.getRegistration('/');if(reg)sub=await reg.pushManager.getSubscription();}catch(e){}
+ const draw=()=>{btn.textContent=sub?'Turn off push notifications':'Turn on push notifications';btn.disabled=false;};
+ draw();
+ btn.onclick=async()=>{btn.disabled=true;err('');
+  try{
+   if(sub){const endpoint=sub.endpoint;await sub.unsubscribe();
+     await api('push/unsubscribe',{method:'POST',body:{endpoint}}).catch(()=>{});
+     sub=null;draw();return;}
+   const perm=await Notification.requestPermission();
+   if(perm!=='granted'){err('Notifications are blocked. Allow them in your browser settings, then try again.');draw();return;}
+   reg=await navigator.serviceWorker.register('/sw.js');
+   await navigator.serviceWorker.ready;
+   const {publicKey}=await api('push/vapid-public');
+   sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToBytes(publicKey)});
+   await api('push/subscribe',{method:'POST',body:{subscription:sub.toJSON()}});
+   draw();
+  }catch(e){err(e.message||'Could not enable push notifications.');draw();}
+ };
+}
 
 /* Dec 28 redesign: date eyebrow + Birthdays (coming soon, inaccessible) */
 function dateEyebrow(){const d=new Date();const days=['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];const mon=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];return days[d.getDay()]+' · '+mon[d.getMonth()]+' '+d.getDate();}
@@ -999,6 +1032,7 @@ function privacy() {
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
      ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any password. Location totals (below) are aggregate only and are never shown next to your name or email.'],
      ['Analytics & locations','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total. We also count approximate location — country, region and city from Vercel\'s network headers — as aggregate totals for visitors and new accounts, so the admin can see which places people write from. Your IP address and precise location are never stored, and location counts are not tied to your account, email or letters.'],
+     ['Push notifications','Only if you turn them on in Profile: your browser gives us a push subscription for that device, used solely to notify you when a direct letter arrives. The notification never contains letter content. Turn it off any time in Profile; subscriptions are deleted with your account.'],
      ['Deletion','Delete a letter or your whole account any time — photos, links, replies, reports and business campaigns are removed with it.'],
      ['Link control','You can revoke every shared link for a letter, or set a link to expire after 7, 30 or 90 days, from the Publish step.']]
     .map(([t,b])=>`<div class="card"><strong>${t}</strong><p class="sub" style="text-align:left">${b}</p></div>`).join('')}
@@ -1279,6 +1313,7 @@ function profile(){ if(!me)return location.hash='#/auth';
  <a href="#/birthdays" aria-disabled="true"><span>✦</span>Birthdays<em class="soon-badge">Coming soon</em><b>›</b></a>
  ${me.admin?'<a href="#/admin"><span>✦</span>Admin<b>›</b></a>':''}
  <a href="#" id="tour"><span>◎</span>Replay first-time guide<b>›</b></a></div>
+ ${pushCard()}
  <div class="card"><strong>Change password</strong>
  <label>Current password</label><input id="cur-pass" type="password" autocomplete="current-password">
  <label>New password</label><input id="new-pass" type="password" autocomplete="new-password">
@@ -1289,7 +1324,7 @@ function profile(){ if(!me)return location.hash='#/auth';
  <p class="note"><a href="#" id="delacct2">Delete account</a></p>
  ${contactDeveloper()}
  <p class="copyright">© Iconic Kreation 2026</p>`);
- loadPlus().then(x=>x.profileSettings($('#plus-profile'))).catch(()=>{});
+ loadPlus().then(x=>x.profileSettings($('#plus-profile'))).catch(()=>{}); wirePushCard();
  $('#tour').onclick=e=>{e.preventDefault();startGuide(0);};
  $('#change-pw').onclick=async()=>{try{await api('auth/change-password',{method:'POST',
    body:{currentPassword:$('#cur-pass').value,newPassword:$('#new-pass').value}});
@@ -1326,7 +1361,7 @@ function showDirectLetter(item,d){
 }
 async function notifications(){ if(!me)return location.hash='#/auth';
  shell('notifications',`${homeBtn('#/home')}<h2 class="page-title">Notifications</h2>
- <p class="sub">Direct letters, replies and openings</p><div id="plus-notifs"></div>`);
+ <p class="sub">Direct letters, replies and openings</p>${pushCard()}<div id="plus-notifs"></div>`); wirePushCard();
  loadPlus().then(x=>x.notificationsPage($('#plus-notifs'),()=>location.hash='#/inbox')).catch(()=>{});}
 const GUIDE=[['Create','Tap Create to start a letter.'],['Add your recipient','Their name unlocks the letter. Nicknames work too.'],
 ['AI draft, your words','Pick a relationship and up to four tones; edit every word.'],['Add photos & notes','Optional 0–5 Polaroids with captions and notes on the back.'],
