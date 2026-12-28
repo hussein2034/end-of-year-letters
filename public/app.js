@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228i';
+const PLUS_V='20261228j';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -204,6 +204,64 @@ function maybeShowMilestonePopup(){
       s.onload=startVideo; document.head.appendChild(s); }
     overlay.querySelector('.milestone-close').focus({preventScroll:true});
   },600);
+}
+/* Username announcement popup — once per browser, never on recipient
+   letter links. Queues behind milestone/guide/maintenance popups. */
+const USERNAME_POPUP_KEY='username-popup-2026-12-28-seen';
+let usernamePopupQueued=false;
+function maybeShowUsernamePopup(){
+  if(isRecipientRoute()||usernamePopupQueued||document.querySelector('.username-pop-overlay')) return;
+  try{ if(localStorage.getItem(USERNAME_POPUP_KEY)) return; }catch(e){}
+  usernamePopupQueued=true;
+  setTimeout(()=>{
+    usernamePopupQueued=false;
+    if(isRecipientRoute()) return;
+    try{ if(localStorage.getItem(USERNAME_POPUP_KEY)) return; }catch(e){}
+    if(document.querySelector('.maintenance-overlay,.guide-overlay,.milestone-overlay')){
+      setTimeout(maybeShowUsernamePopup,1200); return;
+    }
+    const overlay=document.createElement('div'); overlay.className='username-pop-overlay';
+    overlay.innerHTML=`<div class="username-pop-card" role="dialog" aria-modal="true" aria-labelledby="username-pop-title" aria-describedby="username-pop-body">
+      <button class="username-pop-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <div class="username-pop-art" aria-hidden="true">
+        <svg viewBox="0 0 220 132" role="img">
+          <rect x="28" y="34" width="128" height="82" rx="12" fill="#fffdf7" stroke="#e7d6b8" stroke-width="2"/>
+          <path d="M32 42l60 44 60-44" fill="none" stroke="#c69c4a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M34 112l42-34M150 112l-42-34" fill="none" stroke="#e7d6b8" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="92" cy="86" r="17" fill="#5a0f1e"/>
+          <path d="M92 77l2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.9-5.4 2.9 1-6-4.3-4.2 6-.9z" fill="#e8c678"/>
+          <path d="M156 66h34M178 54l12 12-12 12" fill="none" stroke="#5a0f1e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="178" cy="30" r="24" fill="#5a0f1e"/>
+          <text x="178" y="40" text-anchor="middle" font-family="Inter,sans-serif" font-size="27" font-weight="700" fill="#fffdf7">@</text>
+        </svg>
+      </div>
+      <p class="eyebrow username-pop-eyebrow">New on Letters</p>
+      <h2 id="username-pop-title">Now send a letter straight to a username</h2>
+      <p class="sub" id="username-pop-body">No link needed. Search their @username, send named or anonymous, and it lands in their inbox. Claim yours so people can send to you too.</p>
+      <button class="btn username-pop-cta" type="button">Claim your username now</button>
+      <button class="btn ghost username-pop-later" type="button">Maybe later</button>
+    </div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add('scroll-locked');
+    const close=()=>{
+      try{ localStorage.setItem(USERNAME_POPUP_KEY,String(Date.now())); }catch(e){}
+      overlay.remove();
+      if(!document.querySelector('.guide-overlay,.milestone-overlay')) document.body.classList.remove('scroll-locked');
+    };
+    overlay.querySelector('.username-pop-close').onclick=close;
+    overlay.querySelector('.username-pop-later').onclick=close;
+    overlay.addEventListener('click',e=>{ if(e.target===overlay) close(); });
+    overlay.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+    overlay.querySelector('.username-pop-cta').onclick=()=>{
+      close();
+      if(me){ location.hash='#/profile'; }
+      else {
+        try{ localStorage.setItem('after-auth','#/profile'); }catch(e){}
+        location.hash='#/auth';
+      }
+    };
+    overlay.querySelector('.username-pop-cta').focus({preventScroll:true});
+  },900);
 }
 async function api(path, opts = {}) {
   const { retry, ...fetchOpts } = opts;
@@ -391,7 +449,7 @@ async function boot() {
   hideMaintenancePopup();
   me = (st && st.user) || null;
   if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
-  maybeShowMilestonePopup(); idleLoadPlus();
+  maybeShowMilestonePopup(); maybeShowUsernamePopup(); idleLoadPlus();
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {
@@ -414,7 +472,7 @@ function route() {
   ({ '': landing, home, write: () => editor(null), auth, dashboard, photos: photosPage, profile, inbox, notifications, business, guide: () => { home(); setTimeout(()=>startGuide(0),50); }, edit: () => editor(arg),
      privacy, admin, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
-  maybeShowMilestonePopup();
+  maybeShowMilestonePopup(); maybeShowUsernamePopup();
   if(me&&window.LettersPlus){LettersPlus.enhanceNav();LettersPlus.placeIndicator(true);LettersPlus.refreshBadge();} else if(me) idleLoadPlus();
 }
 
@@ -465,7 +523,9 @@ function auth() {
       try { const d = await api('auth/' + mode, { method: 'POST', body: { email: $('#email').value, password: $('#pass').value,
           name: $('#name') ? $('#name').value : undefined } });
         me = { email: d.email, name: d.name || null };
-        location.hash = localStorage.getItem('draft') ? '#/write' : '#/dashboard';
+        const afterAuth = localStorage.getItem('after-auth');
+        if (afterAuth) localStorage.removeItem('after-auth');
+        location.hash = afterAuth || (localStorage.getItem('draft') ? '#/write' : '#/dashboard');
       } catch (e) {
         if (mode === 'login' && e.code === 'OLD_ACCOUNT_OR_WRONG') {
           const email = $('#email').value;
