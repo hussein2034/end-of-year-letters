@@ -72,16 +72,20 @@ const editLetterFile = (lid, fn) => {
   const photoUrl = opened.json.letter.photos[0].url;
   check('photo serves before expiry', (await fetch(base + photoUrl)).status === 200);
 
-  // simulate 24h passing: expiry in the past -> lazy erase, message stays
-  editLetterFile(lid, l => { l.photosExpireAt = Date.now() - 1000; });
+  // simulate 24h passing on the anonymous copy: lazy erase, message stays
+  const copyFile = fs.readdirSync(path.join(process.env.LETTERS_DATA_DIR, 'letters'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(process.env.LETTERS_DATA_DIR, 'letters', f), 'utf8')))
+    .find(l => l.anonymousCopy);
+  editLetterFile(copyFile.id, l => { l.photosExpireAt = Date.now() - 1000; });
   const after = await call('POST', `/api/direct-inbox/${item.id}/open`, { cookie: A.cookie, body: {} });
   check('after 24h pictures erased, message+note stay', after.json.letter.body === 'DIRECT SECRET' &&
     after.json.letter.photoState === 'erased' && after.json.letter.photos[0].url === null &&
     after.json.letter.photos[0].note === 'side note');
   check('old signed photo link dead', (await fetch(base + photoUrl)).status === 410);
   const ownerList = await call('GET', '/api/letters', { cookie: B.cookie });
-  check('owner letter photos erased marker', ownerList.json.letters[0].photosErasedAt > 0 &&
-    !ownerList.json.letters[0].photos[0].path);
+  check('anonymous copy hidden from owner list, original photos untouched',
+    ownerList.json.letters.every(l => l.id !== copyFile.id) &&
+    ownerList.json.letters.find(l => l.id === lid).photos[0].path);
 
   // anonymous opt-out + block/report
   await call('POST', '/api/profile', { cookie: A.cookie, body: { allowAnonymousDirectLetters: false } });
@@ -97,8 +101,8 @@ const editLetterFile = (lid, fn) => {
     { cookie: A.cookie, body: { action: 'report', reason: 'spam' } });
   const l3 = (await call('POST', '/api/letters', { cookie: B.cookie,
     body: { recipient: 'Amara', body: 'third' } })).json.letter.id;
-  check('report blocks future direct', (await call('POST', `/api/letters/${l3}/send-direct`,
-    { cookie: B.cookie, body: { username: 'amara.writes' } })).json.code === 'BLOCKED');
+  check('report blocks future direct (indistinguishable DIRECT_OFF)', (await call('POST', `/api/letters/${l3}/send-direct`,
+    { cookie: B.cookie, body: { username: 'amara.writes' } })).json.code === 'DIRECT_OFF');
   const blocks = await call('GET', '/api/blocks', { cookie: A.cookie });
   check('blocks opaque id only', blocks.json.blocks.length === 1 && !('blockedUid' in blocks.json.blocks[0]));
   await call('POST', '/api/blocks/unblock', { cookie: A.cookie, body: { id: blocks.json.blocks[0].id } });
@@ -125,7 +129,7 @@ const editLetterFile = (lid, fn) => {
   check('message stays after cron erase', linkAfter.json.body === 'third' &&
     linkAfter.json.photoState === 'erased');
 
-  // anonymous rate limit 5/day per recipient
+  // anonymous sends count toward 10/day per recipient (6th still allowed)
   const C = await call('POST', '/api/auth/signup', { body: { email: 'c@plus.dev', password: 'password-c1' } });
   await call('POST', '/api/profile', { cookie: A.cookie, body: { allowAnonymousDirectLetters: true } });
   let last;
@@ -135,7 +139,7 @@ const editLetterFile = (lid, fn) => {
     last = await call('POST', `/api/letters/${lx}/send-direct`,
       { cookie: C.cookie, body: { username: 'amara.writes', anonymous: true } });
   }
-  check('anon rate limit 5/day/recipient', last.status === 429 && last.json.code === 'RATE_LIMITED');
+  check('anon within 10/day/recipient allowed', last.status === 200);
 
   // regression: own registered username is findable, substring search,
   // and Save-profile (not only Claim) registers a username

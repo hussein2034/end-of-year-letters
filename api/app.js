@@ -174,6 +174,24 @@ const usernamePath = u => `usernames/${u}.json`;
 const inboxItemPath = (uid, iid) => `inbox/${uid}/${iid}.json`;
 const notifPath = (uid, nid) => `notifications/${uid}/${nid}.json`;
 const blockPath = (uid, other) => `blocks/${uid}/${other}.json`;
+const releasedPath = u => `released-usernames/${u}.json`;
+const USERNAME_HOLD_MS = 30 * 24 * 60 * 60e3;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Released names are held 30 days: only the previous owner may reclaim.
+async function usernameHold(username) {
+  const rec = await store.getJSON(releasedPath(username));
+  if (!rec) return null;
+  if (!rec.holdUntil || Date.now() >= rec.holdUntil) {
+    await store.del(releasedPath(username)); return null;
+  }
+  return rec;
+}
+async function releaseUsername(username, uid) {
+  if (!username) return;
+  await store.putJSON(releasedPath(username),
+    { username, previousUid: uid, releasedAt: Date.now(), holdUntil: Date.now() + USERNAME_HOLD_MS });
+  await store.del(usernamePath(username));
+}
 function validateUsername(raw) {
   const u = String(raw || '').trim().toLowerCase().replace(/^@/, '');
   if (!/^[a-z0-9][a-z0-9._]{2,23}$/.test(u) || u.includes('..') || u.endsWith('.') || u.endsWith('_'))
@@ -208,24 +226,66 @@ function publicProfile(prof) {
 async function claimUsername(u, raw) {
   const v = validateUsername(raw); if (!v.ok) return v;
   const prof = await ensureProfile(u);
-  if (prof.username === v.username) return { ok: true, username: v.username, profile: prof };
-  // Claim-record race resolution (same pattern as signup): earliest live
-  // claim wins; an existing holder always wins over new claims.
-  const claimId = id(); const prefix = `username-claims/${v.username}/`;
-  await store.putJSON(`${prefix}${claimId}.json`, { claimId, uid: u.uid, createdAt: Date.now() });
-  const holder = await store.getJSON(usernamePath(v.username));
-  const claims = (await Promise.all((await store.list(prefix)).map(x => store.getJSON(x))))
-    .filter(c => c && Date.now() - c.createdAt < 10 * 60e3)
-    .sort((a, b) => a.createdAt - b.createdAt || String(a.claimId).localeCompare(String(b.claimId)));
-  if ((holder && holder.uid !== u.uid) || !claims.length || claims[0].uid !== u.uid) {
-    await store.del(`${prefix}${claimId}.json`);
-    return { ok: false, error: 'Username is taken.', code: 'USERNAME_TAKEN' };
+  const taken = { ok: false, error: 'Username is taken.', code: 'USERNAME_TAKEN' };
+  const hold = await usernameHold(v.username);
+  if (hold && hold.previousUid !== u.uid) return taken;
+  if (prof.username === v.username) {
+    const holder = await store.getJSON(usernamePath(v.username));
+    if (holder && holder.uid !== u.uid) return taken;
+    if (!holder) {
+      const ins = await store.putIfAbsent(usernamePath(v.username),
+        JSON.stringify({ username: v.username, uid: u.uid, claimedAt: Date.now() }), 'application/json');
+      if (ins === false) {
+        const h2 = await store.getJSON(usernamePath(v.username));
+        if (!h2 || h2.uid !== u.uid) return taken;
+      } else if (ins === null) {
+        await store.putJSON(usernamePath(v.username),
+          { username: v.username, uid: u.uid, claimedAt: Date.now() });
+      }
+    }
+    if (hold) await store.del(releasedPath(v.username));
+    return { ok: true, username: v.username, profile: prof };
   }
-  await store.putJSON(usernamePath(v.username), { username: v.username, uid: u.uid, claimedAt: Date.now() });
-  if (prof.username && prof.username !== v.username)
-    await store.del(usernamePath(prof.username)); // release old name
+  // Atomic claim: insert usernames/<name>.json with upsert:false; an
+  // "already exists" result means taken. The new name is secured BEFORE
+  // the old one is released, so a failed rename keeps the old name.
+  const record = { username: v.username, uid: u.uid, claimedAt: Date.now() };
+  const inserted = await store.putIfAbsent(usernamePath(v.username),
+    JSON.stringify(record), 'application/json');
+  if (inserted === false) {
+    const holder = await store.getJSON(usernamePath(v.username));
+    if (!holder || holder.uid !== u.uid) return taken;
+  } else if (inserted === null) {
+    // RPC backend without the service-role key cannot insert-only (its
+    // put upserts, and changing it would need SQL). Fallback: claim-record
+    // race with a settle wait so simultaneous claims see each other and
+    // the earliest deterministic claim wins; an existing holder always
+    // wins. Strict atomicity activates automatically once
+    // SUPABASE_SERVICE_ROLE_KEY is present in the server env.
+    const holder = await store.getJSON(usernamePath(v.username));
+    if (holder && holder.uid !== u.uid) return taken;
+    if (!holder) {
+      const claimId = id(); const prefix = `username-claims/${v.username}/`;
+      await store.putJSON(`${prefix}${claimId}.json`, { claimId, uid: u.uid, createdAt: Date.now() });
+      await sleep(300);
+      const claims = (await Promise.all((await store.list(prefix)).map(x => store.getJSON(x))))
+        .filter(c => c && Date.now() - c.createdAt < 10 * 60e3)
+        .sort((a, b) => a.createdAt - b.createdAt || String(a.claimId).localeCompare(String(b.claimId)));
+      const holder2 = await store.getJSON(usernamePath(v.username));
+      if ((holder2 && holder2.uid !== u.uid) || !claims.length || claims[0].uid !== u.uid) {
+        await store.del(`${prefix}${claimId}.json`);
+        return taken;
+      }
+      await store.putJSON(usernamePath(v.username), record);
+      await store.del(`${prefix}${claimId}.json`);
+    }
+  }
+  const oldUsername = prof.username;
   prof.username = v.username; prof.updatedAt = Date.now();
   await store.putJSON(profilePath(u.uid), prof);
+  if (hold) await store.del(releasedPath(v.username));
+  if (oldUsername && oldUsername !== v.username)
+    await releaseUsername(oldUsername, u.uid); // 30-day hold on the old name
   return { ok: true, username: v.username, profile: prof };
 }
 async function resolveUsername(raw) {
@@ -255,8 +315,16 @@ async function repairUsernameRecord(prof) {
   if (!prof || !prof.username) return prof;
   const v = validateUsername(prof.username); if (!v.ok) return prof;
   const holder = await store.getJSON(usernamePath(v.username));
-  if (!holder) await store.putJSON(usernamePath(v.username),
-    { username: v.username, uid: prof.uid, claimedAt: Date.now(), repaired: true });
+  if (!holder) {
+    const hold = await usernameHold(v.username);
+    if (!hold || hold.previousUid === prof.uid) {
+      const ins = await store.putIfAbsent(usernamePath(v.username),
+        JSON.stringify({ username: v.username, uid: prof.uid, claimedAt: Date.now(), repaired: true }),
+        'application/json');
+      if (ins === null) await store.putJSON(usernamePath(v.username),
+        { username: v.username, uid: prof.uid, claimedAt: Date.now(), repaired: true });
+    }
+  }
   return prof;
 }
 async function notifyUser(uid, n) {
@@ -266,7 +334,7 @@ async function notifyUser(uid, n) {
 }
 const publicInboxItem = i => i.anonymous ? {
   id: i.id, anonymous: true, fromUsername: null, fromDisplayName: 'Anonymous',
-  preview: i.preview, state: i.state, createdAt: i.createdAt, openedAt: i.openedAt || null,
+  preview: '', state: i.state, createdAt: i.createdAt, openedAt: i.openedAt || null,
 } : {
   id: i.id, anonymous: false, fromUsername: i.fromUsername, fromDisplayName: i.fromDisplayName,
   preview: i.preview, state: i.state, createdAt: i.createdAt, openedAt: i.openedAt || null,
@@ -323,11 +391,14 @@ function recipientPhotos(l) {
         ? `/api/photo?letter=${l.id}&photo=${ph.id}&exp=${exp}&sig=${photoSig(l.id, ph.id, exp)}` : null,
     })) };
 }
-function recipientLetterPayload(l) {
+function recipientLetterPayload(l, opts) {
+  const anon = !!(opts && opts.anonymous);
   return { recipient: l.recipient, greeting: l.greeting, body: l.body,
-    signature: l.signature, openingStyle: l.openingStyle || 'wax',
-    replyEnabled: l.replyEnabled !== false, business: l.business || null,
-    senderName: l.senderName || null, createdAt: l.createdAt, ...recipientPhotos(l) };
+    signature: anon ? '' : l.signature, openingStyle: l.openingStyle || 'wax',
+    replyEnabled: anon ? false : l.replyEnabled !== false,
+    business: anon ? null : (l.business || null),
+    senderName: anon ? null : (l.senderName || null),
+    createdAt: l.createdAt, ...recipientPhotos(l) };
 }
 function sniff(buf) {
   if (buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
@@ -625,7 +696,8 @@ module.exports = async (req, res) => {
       for (const p of await store.list(`letter-owners/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`user-claims/${sha(u.email)}/`)) await store.del(p);
       const prof = await store.getJSON(profilePath(u.uid));
-      if (prof && prof.username) await store.del(usernamePath(prof.username));
+      if (prof && prof.username) await releaseUsername(prof.username, u.uid);
+      for (const p of await store.list(`direct-send-res/${u.uid}/`)) await store.del(p);
       await store.del(profilePath(u.uid));
       for (const p of await store.list(`inbox/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`notifications/${u.uid}/`)) await store.del(p);
@@ -663,6 +735,8 @@ module.exports = async (req, res) => {
     }
     if (lm && method === 'PUT') {
       const ctx = await ownLetter(req, res, lm[1]); if (!ctx) return;
+      if (ctx.letter.nonPublishable)
+        return send(res, 403, { error: 'This letter cannot be edited or shared.', code: 'DIRECT_ONLY' });
       const b = await readBody(req);
       // Stale-write guard: an autosave/editor holding an older revision must
       // never overwrite a newer correction (the republish bug). Clients that
@@ -692,6 +766,8 @@ module.exports = async (req, res) => {
     if (pm && method === 'POST') {
       const ctx = await ownLetter(req, res, pm[1]); if (!ctx) return;
       const l = ctx.letter;
+      if (l.nonPublishable) // anonymous direct copies never get a share link
+        return send(res, 403, { error: 'This letter cannot be shared by link.', code: 'DIRECT_ONLY' });
       // Atomic edit+republish: the client may send the current editor fields
       // with the publish request, so the correction and the (re)publish land
       // in one server write — the same already-shared links then serve the
@@ -762,6 +838,8 @@ module.exports = async (req, res) => {
     if (up && method === 'POST') {
       const ctx = await ownLetter(req, res, up[1]); if (!ctx) return;
       const l = ctx.letter;
+      if (l.nonPublishable)
+        return send(res, 403, { error: 'This letter cannot be edited or shared.', code: 'DIRECT_ONLY' });
       if (l.photos.length >= 5) return send(res, 400, { error: 'Five photos maximum.' });
       const b = await readBody(req);
       const buf = Buffer.from(String(b.data || '').split(',').pop(), 'base64');
@@ -1081,7 +1159,9 @@ module.exports = async (req, res) => {
       const v = validateUsername(url.searchParams.get('username'));
       if (!v.ok) return send(res, 200, { available: false, error: v.error });
       const holder = await store.getJSON(usernamePath(v.username));
-      return send(res, 200, { available: !holder || holder.uid === u.uid, username: v.username });
+      const hold = holder ? null : await usernameHold(v.username);
+      return send(res, 200, { available: (!holder || holder.uid === u.uid) &&
+        (!hold || hold.previousUid === u.uid), username: v.username });
     }
     if (route === 'users/search' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
@@ -1096,13 +1176,78 @@ module.exports = async (req, res) => {
         .map(x => x.slice(10, -5)).filter(n => n.includes(q));
       names.sort((a, b) => (a === q ? -1 : b === q ? 1 :
         a.startsWith(q) === b.startsWith(q) ? a.localeCompare(b) : a.startsWith(q) ? -1 : 1));
-      const found = await Promise.all(names.slice(0, 50).map(async n => {
-        const rec = await store.getJSON(usernamePath(n)); if (!rec) return null;
-        const prof = await repairProfileForUsername(n, rec.uid);
-        if (prof.visibility !== 'public' && rec.uid !== u.uid) return null;
-        return { ...publicProfile(prof), username: n, isSelf: rec.uid === u.uid };
-      }));
-      return send(res, 200, { users: found.filter(Boolean).slice(0, 10) });
+      // Read-only search: no profile repair writes during a GET. Check in
+      // batches until 10 public matches are found (private profiles must
+      // not crowd out public ones beyond an arbitrary cap).
+      const users = [];
+      for (let i = 0; i < names.length && users.length < 10; i += 25) {
+        const batch = await Promise.all(names.slice(i, i + 25).map(async n => {
+          const rec = await store.getJSON(usernamePath(n)); if (!rec) return null;
+          const prof = await store.getJSON(profilePath(rec.uid)) ||
+            { username: n, displayName: null, bio: '', visibility: 'public',
+              allowDirectLetters: true, allowAnonymousDirectLetters: true };
+          if (prof.visibility !== 'public' && rec.uid !== u.uid) return null;
+          return { ...publicProfile(prof), username: n, isSelf: rec.uid === u.uid };
+        }));
+        users.push(...batch.filter(Boolean));
+      }
+      return send(res, 200, { users: users.slice(0, 10) });
+    }
+    // Direct-send daily limits (Africa/Lagos day): 10 per recipient and
+    // 50 total, named + anonymous combined, race-safe via reservation
+    // records. Each send writes a unique reservation, settles briefly so
+    // simultaneous reservations are all visible, then ranks itself;
+    // losers delete their reservation. Refused sends (direct-off/blocked/
+    // anon-off/accepted-only) are checked before reserving, and a failed
+    // delivery releases the reservation.
+    const lagosDay = () => new Intl.DateTimeFormat('en-CA',
+      { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    async function reserveDirectSend(senderUid, targetUid) {
+      const day = lagosDay(); const rid = id();
+      const path = `direct-send-res/${senderUid}/${day}/${rid}.json`;
+      await store.putJSON(path, { id: rid, toUid: targetUid, createdAt: Date.now() });
+      await sleep(250);
+      const paths = await store.list(`direct-send-res/${senderUid}/${day}/`);
+      const reservations = (await Promise.all(paths.map(x => store.getJSON(x))))
+        .filter(Boolean)
+        .sort((a, b) => a.createdAt - b.createdAt || String(a.id).localeCompare(String(b.id)));
+      let beforeTotal = 0, beforeTo = 0;
+      for (const r of reservations) {
+        if (r.id === rid) break;
+        beforeTotal++; if (r.toUid === targetUid) beforeTo++;
+      }
+      if (beforeTo >= 10 || beforeTotal >= 50) { await store.del(path); return null; }
+      return path;
+    }
+    // Anonymous delivery uses a sanitized copy: new letter/photo IDs and
+    // paths, no signature/sender name/business, no share link ever
+    // (nonPublishable), reply off. The original letter and its existing
+    // share links are untouched.
+    async function anonymousCopy(l, senderUid) {
+      const copy = { id: id(), ownerId: senderUid, status: 'ready',
+        recipient: l.recipient, nicknames: [], greeting: l.greeting, body: l.body,
+        signature: '', senderName: null, business: null,
+        openingStyle: l.openingStyle || 'wax', replyEnabled: false,
+        anonymousCopy: true, nonPublishable: true, directOnly: true,
+        tokenHash: null, tokenHashes: [], attempts: { count: 0, lockedUntil: 0 },
+        openedAt: null, photos: [], directDeliveries: [],
+        createdAt: Date.now(), updatedAt: Date.now(), rev: 0 };
+      for (const ph of [...(l.photos || [])].sort((a, b) => (a.order || 0) - (b.order || 0))) {
+        const entry = { id: id(), caption: ph.caption || '', note: ph.note || '',
+          order: copy.photos.length };
+        if (ph.path) {
+          const buf = await store.get(ph.path);
+          if (buf) {
+            const ext = String(ph.path).split('.').pop() || 'jpg';
+            entry.path = `photos/${copy.id}/${entry.id}.${ext}`;
+            entry.mime = ph.mime; entry.size = buf.length;
+            await store.put(entry.path, buf, ph.mime || 'image/jpeg');
+          } else entry.erasedAt = Date.now();
+        } else entry.erasedAt = ph.erasedAt || Date.now();
+        copy.photos.push(entry);
+      }
+      await store.putJSON(letterPath(copy.id), copy);
+      return copy;
     }
     const sd = /^letters\/([\w-]+)\/send-direct$/.exec(route);
     if (sd && method === 'POST') {
@@ -1114,47 +1259,53 @@ module.exports = async (req, res) => {
       const target = await resolveUsername(b.username);
       if (!target) return send(res, 404, { error: 'No user with that username.', code: 'NO_SUCH_USER' });
       if (target.uid === u.uid) return send(res, 400, { error: 'You cannot send a direct letter to yourself.', code: 'SELF' });
-      const rlSend = await rateLimit('direct-send', u.uid, 60, 60 * 60e3);
-      if (!rlSend.ok) return tooMany(res, rlSend);
       const tProf = await store.getJSON(profilePath(target.uid)) ||
         { allowDirectLetters: true, allowAnonymousDirectLetters: true, directFrom: 'everyone' };
-      if (tProf.allowDirectLetters === false)
+      // Blocked and direct-off are indistinguishable to the sender: same
+      // status, error and code, checked before anon-off/accepted-only.
+      const blocked = await store.getJSON(blockPath(target.uid, u.uid));
+      if (tProf.allowDirectLetters === false || blocked)
         return send(res, 403, { error: 'This user does not accept direct letters.', code: 'DIRECT_OFF' });
       if (anonymous && tProf.allowAnonymousDirectLetters === false)
         return send(res, 403, { error: 'This user does not accept anonymous letters.', code: 'ANON_OFF' });
-      if (await store.getJSON(blockPath(target.uid, u.uid)))
-        return send(res, 403, { error: 'This user does not accept direct letters.', code: 'BLOCKED' });
       if (tProf.directFrom === 'accepted') {
         const prior = (await Promise.all((await store.list(`inbox/${target.uid}/`))
           .map(x => store.getJSON(x)))).filter(Boolean);
         if (!prior.some(i => i.fromUid === u.uid && i.state === 'accepted'))
           return send(res, 403, { error: 'This user only accepts letters from people they accepted before.', code: 'ACCEPTED_ONLY' });
       }
-      if (anonymous) {
-        const r1 = await rateLimit('anon-to', `${u.uid}|${target.uid}`, 5, 24 * 60 * 60e3);
-        if (!r1.ok) return send(res, 429, { error: 'Anonymous letter limit reached for this person today.', code: 'RATE_LIMITED' });
-        const r2 = await rateLimit('anon-total', u.uid, 20, 24 * 60 * 60e3);
-        if (!r2.ok) return send(res, 429, { error: 'Anonymous letter daily limit reached.', code: 'RATE_LIMITED' });
+      const reservation = await reserveDirectSend(u.uid, target.uid);
+      if (!reservation)
+        return send(res, 429, { error: 'Daily direct letter limit reached (10 per person, 50 total). Try again tomorrow.', code: 'RATE_LIMITED' });
+      let copy = null;
+      try {
+        const sProf = await ensureProfile(u);
+        const delivered = anonymous ? (copy = await anonymousCopy(l, u.uid)) : l;
+        const item = { id: id(), letterId: delivered.id, fromUid: u.uid,
+          fromUsername: anonymous ? null : sProf.username,
+          fromDisplayName: anonymous ? null : (sProf.displayName || u.name || null),
+          anonymous, toUid: target.uid, toUsername: target.username,
+          state: 'pending',
+          preview: anonymous ? '' : String(l.greeting || l.body || '').slice(0, 120),
+          createdAt: Date.now() };
+        await store.putJSON(inboxItemPath(target.uid, item.id), item);
+        await notifyUser(target.uid, anonymous
+          ? { kind: 'direct-letter', inboxId: item.id, anonymous: true,
+              fromUsername: null, fromDisplayName: null, text: 'Anonymous sent you a letter' }
+          : { kind: 'direct-letter', inboxId: item.id, anonymous: false,
+              fromUsername: item.fromUsername, fromDisplayName: item.fromDisplayName,
+              text: `${item.fromDisplayName || '@' + (item.fromUsername || 'someone')} sent you a letter` });
+        l.directDeliveries = [...(l.directDeliveries || []),
+          { uid: target.uid, itemId: item.id, username: target.username, anonymous,
+            copyLetterId: copy ? copy.id : null, sentAt: Date.now() }].slice(-20);
+        l.status = l.openedAt ? 'opened' : 'ready'; l.updatedAt = Date.now();
+        await store.putJSON(letterPath(l.id), l);
+        return send(res, 200, { ok: true, username: target.username, anonymous, letter: publicLetter(l) });
+      } catch (e) {
+        await store.del(reservation); // failed delivery does not consume quota
+        if (copy) await deleteLetter(copy).catch(() => {});
+        throw e;
       }
-      const sProf = await ensureProfile(u);
-      const item = { id: id(), letterId: l.id, fromUid: u.uid,
-        fromUsername: anonymous ? null : sProf.username,
-        fromDisplayName: anonymous ? null : (sProf.displayName || u.name || null),
-        anonymous, toUid: target.uid, toUsername: target.username,
-        state: 'pending', preview: String(l.greeting || l.body || '').slice(0, 120),
-        createdAt: Date.now() };
-      await store.putJSON(inboxItemPath(target.uid, item.id), item);
-      await notifyUser(target.uid, anonymous
-        ? { kind: 'direct-letter', inboxId: item.id, anonymous: true,
-            fromUsername: null, fromDisplayName: null, text: 'Anonymous sent you a letter' }
-        : { kind: 'direct-letter', inboxId: item.id, anonymous: false,
-            fromUsername: item.fromUsername, fromDisplayName: item.fromDisplayName,
-            text: `${item.fromDisplayName || '@' + (item.fromUsername || 'someone')} sent you a letter` });
-      l.directDeliveries = [...(l.directDeliveries || []),
-        { uid: target.uid, itemId: item.id, username: target.username, anonymous, sentAt: Date.now() }].slice(-20);
-      l.status = l.openedAt ? 'opened' : 'ready'; l.updatedAt = Date.now();
-      await store.putJSON(letterPath(l.id), l);
-      return send(res, 200, { ok: true, username: target.username, anonymous, letter: publicLetter(l) });
     }
     if (route === 'direct-inbox' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
@@ -1209,7 +1360,7 @@ module.exports = async (req, res) => {
       if (!l.openedAt) { l.openedAt = Date.now(); l.status = 'opened'; }
       await applyPhotoPolicy(l);
       return send(res, 200, { state: item.state, item: publicInboxItem(item),
-        letter: recipientLetterPayload(l) });
+        letter: recipientLetterPayload(l, { anonymous: !!item.anonymous }) });
     }
     if (route === 'blocks' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
@@ -1496,8 +1647,13 @@ async function deleteLetter(l) {
     const r = await store.getJSON(p);
     if (r && r.letterId === l.id) await store.del(p);
   }
-  for (const d of l.directDeliveries || [])
+  for (const d of l.directDeliveries || []) {
     if (d.uid && d.itemId) await store.del(inboxItemPath(d.uid, d.itemId));
+    if (d.copyLetterId && d.copyLetterId !== l.id) {
+      const copy = await store.getJSON(letterPath(d.copyLetterId));
+      if (copy) await deleteLetter(copy);
+    }
+  }
   if (l.ownerId) await store.del(`letter-owners/${l.ownerId}/${l.id}.json`);
   await store.del(letterPath(l.id));
 }
@@ -1517,14 +1673,14 @@ async function ownLetters(u) {
     const lid = p.split('/').pop().replace(/\.json$/, '');
     return store.getJSON(letterPath(lid));
   }));
-  const mine = indexed.filter(l => l && l.ownerId === u.uid);
+  const mine = indexed.filter(l => l && l.ownerId === u.uid && !l.anonymousCopy);
   // Trust the index only when the v2 backfill completed AND every index
   // record still resolves to a letter owned by this user.
   if (mine.length === idx.length && await store.getJSON(marker)) return mine;
   const all = await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)));
   const seen = new Set(mine.map(l => l.id));
   for (const l of all) {
-    if (!l || l.ownerId !== u.uid || seen.has(l.id)) continue;
+    if (!l || l.ownerId !== u.uid || l.anonymousCopy || seen.has(l.id)) continue;
     seen.add(l.id); mine.push(l);
   }
   // No swallowed errors: if indexing fails, surface maintenance (503)

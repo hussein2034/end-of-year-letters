@@ -17,6 +17,6 @@ check('editor fetches single letter', /api\('letters\/' \+ encodeURIComponent\(l
 check('api single-letter GET exists', /lm && method === 'GET'/.test(api), true);
 check('dead bottom-nav CSS removed', /\.bottom-nav/.test(css), false);
 check('dead app-links CSS removed', /\.app-links/.test(css), false);
-check('search profiles parallel', /found = await Promise\.all\(names\.slice/.test(api), true);
+check('search profiles parallel batched', /batch = await Promise\.all\(names\.slice/.test(api), true);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
