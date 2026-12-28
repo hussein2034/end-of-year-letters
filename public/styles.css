@@ -141,6 +141,8 @@ label{font-size:13px}
 .chips{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
 .chip{border:1.5px solid #eadfc9;background:#fffdf7;color:var(--ink);border-radius:999px;padding:8px 16px;font:600 13px Inter;cursor:pointer}
 .chip.on{background:var(--burgundy);border-color:var(--burgundy);color:#fff}
+.tone-chips{gap:6px;margin:8px 0 4px}
+.tone-chip{padding:7px 12px;min-height:36px}
 .search{border-radius:999px!important;padding:13px 18px!important}
 .letter-card{padding:14px 16px;gap:14px}
 .env-thumb{flex:0 0 74px;height:52px;border-radius:10px;background:linear-gradient(160deg,#f2e2ba,#e6cf9c);display:flex;align-items:center;justify-content:center}

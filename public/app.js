@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228j';
+const PLUS_V='20261228k';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -682,8 +682,12 @@ async function editor(letterId) {
       <div id="ai-custom-wrap" hidden><label>Your relationship</label>
       <input id="ai-custom-rel" maxlength="60" placeholder="e.g. cousin, neighbour, godmother">
       <p class="note" style="text-align:left">2–60 characters.</p></div>
-      <label>Tone</label><select id="ai-tone"><option>warm</option><option>grateful</option>
-        <option>playful</option><option>romantic</option><option>professional</option><option>heartfelt</option></select>
+      <label>Tone — pick up to 4</label>
+      <div class="chips tone-chips" id="ai-tones" role="group" aria-label="Tone, pick up to four">
+        ${[['warm','Warm'],['grateful','Grateful'],['thankful','Thankful'],['playful','Playful'],['funny','Funny'],['witty','Witty'],['flirty','Flirty'],['romantic','Romantic'],['intimate','Intimate'],['passionate','Passionate'],['heartfelt','Heartfelt'],['sincere','Sincere'],['gentle','Gentle'],['calm','Calm'],['friendly','Friendly'],['casual','Casual'],['joyful','Joyful'],['celebratory','Celebratory'],['hopeful','Hopeful'],['encouraging','Encouraging'],['inspirational','Inspirational'],['bold','Bold'],['poetic','Poetic'],['nostalgic','Nostalgic'],['reflective','Reflective'],['apologetic','Apologetic'],['respectful','Respectful'],['semi-formal','Semi-formal'],['professional','Professional'],['formal','Formal']]
+          .map(([v,l],i)=>`<button type="button" class="chip tone-chip${i===0?' on':''}" data-tone="${v}" aria-pressed="${i===0}">${l}</button>`).join('')}
+      </div>
+      <p class="note" style="text-align:left">Blend a few if you like — playful + grateful, or romantic with a playful edge. Up to 4.</p>
       <label>A memory or detail to include (optional)</label>
       <input id="ai-memories" placeholder="e.g. the day you helped me move">
       <label>Your name for the signature (optional)</label><input id="ai-sender" placeholder="e.g. Hussein">
@@ -762,6 +766,19 @@ async function editor(letterId) {
       $('#ai-rel').onchange = syncCustomRelationship;
       syncCustomRelationship();
     }
+    document.querySelectorAll('.tone-chip').forEach(chip => chip.onclick = () => {
+      const selected = document.querySelectorAll('.tone-chip.on');
+      if (chip.classList.contains('on')) {
+        if (selected.length === 1) { $('#ai-err').textContent = 'Pick at least one tone.'; return; }
+        chip.classList.remove('on'); chip.setAttribute('aria-pressed','false');
+      } else if (selected.length >= 4) {
+        $('#ai-err').textContent = 'Pick up to 4 tones — tap one off first.';
+        return;
+      } else {
+        chip.classList.add('on'); chip.setAttribute('aria-pressed','true');
+      }
+      $('#ai-err').textContent = '';
+    });
     if ($('#ai-go')) $('#ai-go').onclick = async () => {
       const customRelationship = $('#ai-custom-rel')?.value.trim() || '';
       if ($('#ai-rel').value === 'custom' && (customRelationship.length < 2 || customRelationship.length > 60)) {
@@ -774,7 +791,7 @@ async function editor(letterId) {
       try {
         const d = await api('ai/draft', { method: 'POST', body: {
           name: $('#ai-name').value, relationship: $('#ai-rel').value, customRelationship,
-          tone: $('#ai-tone').value,
+          tones: [...document.querySelectorAll('.tone-chip.on')].map(c => c.dataset.tone),
           memories: $('#ai-memories').value, senderName: $('#ai-sender').value } });
         if (($('#body').value.trim() || $('#greeting').value.trim()) &&
             !confirm('Replace your current greeting, letter and signature with this draft?')) return;
@@ -962,7 +979,7 @@ function privacy() {
      ['Usernames & direct letters','If you claim a username, people can search for it (unless your profile is private) and send letters to your inbox. You control direct and anonymous letters in Profile, and can block or report senders. Anonymous senders stay hidden from you; we keep their account internally only to enforce blocks, reports and rate limits.'],
      ['Name check','The recipient name is checked on the server before any letter content is sent, and repeated wrong tries lock the letter for a while.'],
      ['Unguessable links','Every published letter gets a long random link. Anyone with the link still needs the recipient name.'],
-     ['AI drafting','If you use Draft with AI, only the name, relationship, tone and details you type in that box are sent to Google Gemini to create the draft. Do not add anything you would not want processed by an AI service. Drafts are editable and are only saved when you save the letter.'],
+     ['AI drafting','If you use Draft with AI, only the name, relationship, tones and details you type in that box are sent to Google Gemini to create the draft. Do not add anything you would not want processed by an AI service. Drafts are editable and are only saved when you save the letter.'],
      ['Reports','Recipients can report a letter. Reports go to the admin for review.'],
      ['Admin & support','For support and abuse prevention, the admin can see account details: your name (if you gave one), email, when you joined, when you were last active, and how many letters you have created, published and had opened. The admin view never shows your letter content, who your letters are for, or any password. Location totals (below) are aggregate only and are never shown next to your name or email.'],
      ['Analytics & locations','We count visits in aggregate to see if the site is being used: Vercel Web Analytics (privacy-friendly, no cookies, no cross-site tracking) plus our own counter that stores only a daily visit total. We also count approximate location — country, region and city from Vercel\'s network headers — as aggregate totals for visitors and new accounts, so the admin can see which places people write from. Your IP address and precise location are never stored, and location counts are not tied to your account, email or letters.'],
@@ -1292,7 +1309,7 @@ async function notifications(){ if(!me)return location.hash='#/auth';
  <p class="sub">Direct letters, replies and openings</p><div id="plus-notifs"></div>`);
  loadPlus().then(x=>x.notificationsPage($('#plus-notifs'),()=>location.hash='#/inbox')).catch(()=>{});}
 const GUIDE=[['Create','Tap Create to start a letter.'],['Add your recipient','Their name unlocks the letter. Nicknames work too.'],
-['AI draft, your words','Pick a relationship and tone; edit every word.'],['Add photos & notes','Optional 0–5 Polaroids with captions and notes on the back.'],
+['AI draft, your words','Pick a relationship and up to four tones; edit every word.'],['Add photos & notes','Optional 0–5 Polaroids with captions and notes on the back.'],
 ['Seal & share','Choose an opening style, publish, share one private link.'],['Replies land in your inbox','They reply on the same link — no new link needed.'],
 ['Business templates','Appreciate customers with branded letters, 10 free sends a month.']];
 function maybeGuide(){ if(me&&!localStorage.getItem('guide-done')) startGuide(0); }
