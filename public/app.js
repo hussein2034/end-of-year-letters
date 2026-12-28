@@ -2,6 +2,16 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me = null;
+/* Welcome opening: inline in index.html so it paints before this script.
+   Dismiss fast (never blocks load); hard cap removes it even if boot hangs. */
+const welcomeStarted=performance.now();
+function dismissWelcome(){
+  const w=document.getElementById('welcome'); if(!w||w.classList.contains('done')) return;
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wait=reducedMotion?0:Math.max(0,780-(performance.now()-welcomeStarted));
+  setTimeout(()=>{w.classList.add('done');setTimeout(()=>w.remove(),420);},wait);
+}
+setTimeout(dismissWelcome,1150);
 
 /* Skeleton (lazy-load) screens — shimmer placeholders matching layout,
    shown instead of "Loading…" text while API data arrives. */
@@ -40,7 +50,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228t';
+const PLUS_V='20261228u';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -81,65 +91,45 @@ function contactDeveloper() {
 }
 const isUnavailable = e => !!e && (e.status === 0 || e.status >= 500 ||
   ['maintenance', 'OLD_LETTER_UNAVAILABLE', 'STORAGE_UNAVAILABLE', 'STORE_ACCESS', 'STORE_NETWORK', 'NETWORK'].includes(e.code));
-let maintenanceRetry = () => location.reload();
-function showMaintenancePopup(retry, detail) {
-  if (retry) maintenanceRetry = retry;
-  if (document.querySelector('.maintenance-overlay')) return;
-  document.body.classList.add('maintenance-open');
-  const overlay = document.createElement('div');
-  overlay.className = 'maintenance-overlay';
-  overlay.innerHTML = `<div class="maintenance-modal" role="dialog" aria-modal="true"
-      aria-labelledby="maintenance-title" aria-describedby="maintenance-body">
-    <div class="maintenance-seal" aria-hidden="true">✦</div>
-    <p class="eyebrow">End-of-year letters</p>
-    <h2 id="maintenance-title">Under maintenance</h2>
-    <p class="sub" id="maintenance-body">${esc(detail ||
-      "Back soon — your letters are safe. We're fixing things so every personal link opens properly.")}</p>
-    <button class="btn" id="maintenance-retry" type="button">Try again</button>
-    <p class="note">Please check back shortly.</p></div>`;
-  document.body.appendChild(overlay);
-  app.setAttribute('aria-hidden', 'true');
-  const btn = overlay.querySelector('#maintenance-retry');
-  btn.onclick = async () => {
-    btn.disabled = true; btn.textContent = 'Checking…';
-    hideMaintenancePopup();
-    try { await maintenanceRetry(); }
-    catch (e) { if (!isUnavailable(e)) showMaintenancePopup(maintenanceRetry); }
+/* Graceful inline error (no modal): a dismissible banner inside the page
+   with a retry, so failures never block the whole screen. */
+function showInlineError(retry, detail) {
+  document.querySelector('.inline-error')?.remove();
+  const banner = document.createElement('section');
+  banner.className = 'card inline-error'; banner.setAttribute('role', 'alert');
+  banner.innerHTML = `<strong>Something went wrong</strong>
+    <p class="sub" style="text-align:left">${esc(detail ||
+      'Please try again in a moment. Your letters are safe.')}</p>
+    <div class="inline-error-btns">
+      <button class="btn" type="button" data-retry>Try again</button>
+      <button class="btn ghost" type="button" data-dismiss>Dismiss</button>
+    </div>`;
+  app.prepend(banner);
+  banner.querySelector('[data-dismiss]').onclick = () => banner.remove();
+  banner.querySelector('[data-retry]').onclick = async ev => {
+    ev.currentTarget.disabled = true; ev.currentTarget.textContent = 'Checking…';
+    banner.remove();
+    try { await (retry || (() => location.reload()))(); }
+    catch (e) { if (!isUnavailable(e)) showInlineError(retry, e.message); }
   };
-  btn.focus();
-}
-function hideMaintenancePopup() {
-  document.querySelector('.maintenance-overlay')?.remove();
-  document.body.classList.remove('maintenance-open');
-  app.removeAttribute('aria-hidden');
-}
-function showLegacyPopup({eyebrow,title,body,primary,secondary,note,onPrimary,onSecondary}) {
-  if (document.querySelector('.maintenance-overlay')) return;
-  document.body.classList.add('maintenance-open');
-  const overlay=document.createElement('div'); overlay.className='maintenance-overlay';
-  overlay.innerHTML=`<div class="maintenance-modal old-account-modal" role="dialog" aria-modal="true" aria-labelledby="legacy-title" aria-describedby="legacy-body">
-    <div class="maintenance-seal" aria-hidden="true">✦</div><p class="eyebrow">${esc(eyebrow)}</p>
-    <h2 id="legacy-title">${esc(title)}</h2><p class="sub" id="legacy-body">${esc(body)}</p>
-    <button class="btn" id="legacy-primary" type="button">${esc(primary)}</button>
-    <button class="btn ghost" id="legacy-secondary" type="button" style="margin-top:10px">${esc(secondary)}</button>
-    <p class="note">${esc(note)}</p></div>`;
-  document.body.appendChild(overlay); app.setAttribute('aria-hidden','true');
-  const close=()=>hideMaintenancePopup();
-  overlay.querySelector('#legacy-primary').onclick=()=>{close();onPrimary&&onPrimary();};
-  overlay.querySelector('#legacy-secondary').onclick=()=>{close();onSecondary&&onSecondary();};
-  overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
-  overlay.querySelector('#legacy-primary').focus();
 }
 function showOldAccountPopup(email,onCreate) {
-  showLegacyPopup({eyebrow:'End-of-year letters',title:"We're truly sorry — please create a new account",
-    body:"Accounts created before our storage upgrade can't sign in yet. This move is a step toward a safer, better app for you — your old letters are safe, never public, and we're working to restore them. Create a new account with the same email to keep writing today.",
-    primary:'Create new account',secondary:'Try again',note:'When restoration completes, old letters return to this email.',onPrimary:()=>onCreate(email)});
-}
-function showOldLinkPopup(retry) {
-  showLegacyPopup({eyebrow:'A letter for you',title:"We're truly sorry — this link no longer works",
-    body:"This letter was sent before our storage upgrade, and its link can't open right now. Your letter is safe and was never shown to the public. Please ask the sender to create and send you another letter — it takes a minute, and the new link will open beautifully.",
-    primary:'Write your own letter',secondary:'Try again',note:'If the sender resends, use the newest link.',
-    onPrimary:()=>{location.hash='#/write';},onSecondary:retry});
+  if (document.querySelector('.legacy-overlay')) return;
+  document.body.classList.add('scroll-locked');
+  const overlay=document.createElement('div'); overlay.className='legacy-overlay';
+  overlay.innerHTML=`<div class="legacy-modal" role="dialog" aria-modal="true" aria-labelledby="legacy-title" aria-describedby="legacy-body">
+    <div class="legacy-seal" aria-hidden="true">✦</div><p class="eyebrow">End-of-year letters</p>
+    <h2 id="legacy-title">We're truly sorry — please create a new account</h2>
+    <p class="sub" id="legacy-body">Accounts created before our storage upgrade can't sign in yet. This move is a step toward a safer, better app for you — your old letters are safe, never public, and we're working to restore them. Create a new account with the same email to keep writing today.</p>
+    <button class="btn" id="legacy-primary" type="button">Create new account</button>
+    <button class="btn ghost" id="legacy-secondary" type="button" style="margin-top:10px">Try again</button>
+    <p class="note">When restoration completes, old letters return to this email.</p></div>`;
+  document.body.appendChild(overlay); app.setAttribute('aria-hidden','true');
+  const close=()=>{overlay.remove();document.body.classList.remove('scroll-locked');app.removeAttribute('aria-hidden');};
+  overlay.querySelector('#legacy-primary').onclick=()=>{close();onCreate(email);};
+  overlay.querySelector('#legacy-secondary').onclick=close;
+  overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+  overlay.querySelector('#legacy-primary').focus();
 }
 /* Milestone video popup — 24h only: 2026-12-27 17:09 WAT to
    2026-12-28 17:09 WAT (16:09 UTC). Once per browser; never interrupts
@@ -156,7 +146,7 @@ function maybeShowMilestonePopup(){
   setTimeout(()=>{
     milestonePopupQueued=false;
     if(Date.now()>=MILESTONE_POPUP.end||isRecipientRoute()) return;
-    if(document.querySelector('.maintenance-overlay,.guide-overlay,.milestone-overlay')) return;
+    if(document.querySelector('.guide-overlay,.milestone-overlay')) return;
     try{ if(localStorage.getItem(MILESTONE_POPUP.key)) return; }catch(e){}
     const overlay=document.createElement('div'); overlay.className='milestone-overlay';
     overlay.innerHTML=`<div class="milestone-card" role="dialog" aria-modal="true" aria-label="Thank you — 202 letters and 100 first users in 28 hours">
@@ -206,7 +196,7 @@ function maybeShowMilestonePopup(){
   },600);
 }
 /* Username announcement popup — once per browser, never on recipient
-   letter links. Queues behind milestone/guide/maintenance popups. */
+   letter links. Queues behind milestone/guide popups. */
 const USERNAME_POPUP_KEY='username-popup-2026-12-28-seen';
 let usernamePopupQueued=false;
 function maybeShowUsernamePopup(){
@@ -217,7 +207,7 @@ function maybeShowUsernamePopup(){
     usernamePopupQueued=false;
     if(isRecipientRoute()) return;
     try{ if(localStorage.getItem(USERNAME_POPUP_KEY)) return; }catch(e){}
-    if(document.querySelector('.maintenance-overlay,.guide-overlay,.milestone-overlay')){
+    if(document.querySelector('.guide-overlay,.milestone-overlay')){
       setTimeout(maybeShowUsernamePopup,1200); return;
     }
     const overlay=document.createElement('div'); overlay.className='username-pop-overlay';
@@ -270,17 +260,19 @@ async function api(path, opts = {}) {
     r = await fetch('/api/' + path, { headers: { 'Content-Type': 'application/json' }, ...fetchOpts,
       body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined });
   } catch (cause) {
-    const e = new Error('Under maintenance — back soon. Your letters are safe.');
+    const e = new Error('Connection problem. Check your internet and try again.');
     e.code = 'NETWORK'; e.status = 0; e.cause = cause;
-    showMaintenancePopup(retry || (() => location.reload()));
+    showInlineError(retry || (() => location.reload()), e.message);
     throw e;
   }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; e.status = r.status; e.data = d;
-    // Storage/API failure is maintenance — never a missing letter.
+    // Storage/API failure is a graceful inline error — never a missing
+    // letter, and never a blocking popup. Recipient old-link errors are
+    // rendered inline by the recipient screen itself.
     if (isUnavailable(e) && e.code !== 'OLD_LETTER_UNAVAILABLE')
-      showMaintenancePopup(retry || (() => location.reload()));
+      showInlineError(retry || (() => location.reload()), e.message);
     throw e;
   }
   return d;
@@ -425,31 +417,24 @@ function isRecipientRoute() {
   return /^\/l\//.test(location.pathname) || !!(q.get('l') || q.get('letter')) ||
     /^#\/?l\//.test(location.hash);
 }
-function maintenanceBackground() {
-  // Keep the real screen behind the popup: sealed envelope for recipients,
-  // landing for creators. The overlay blocks every control underneath.
+function initialPaint() {
+  // Paint instantly: sealed envelope for recipients, landing for creators.
   if (isRecipientRoute()) recipientShell(); else landing();
 }
 async function boot() {
-  const preview = new URLSearchParams(location.search).get('maintenance_preview') === '1';
-  maintenanceBackground(); // paint instantly; API confirms in background
+  initialPaint(); // paint instantly; API confirms in background
   let st = null;
   try { st = await api('boot', { retry: boot }); }
   catch (e) {
-    if (isUnavailable(e)) { showMaintenancePopup(boot); return; }
+    if (isUnavailable(e)) { dismissWelcome(); return; } // inline error banner already shown
   }
-  if (preview || (st && st.maintenance)) {
-    maintenanceBackground();
-    showMaintenancePopup(preview ? () => {
-      const u = new URL(location.href); u.searchParams.delete('maintenance_preview');
-      location.href = u.toString();
-    } : boot);
-    return;
+  if (st && st.maintenance) {
+    showInlineError(boot, 'Letters is temporarily unavailable. Your letters are safe — please try again shortly.');
+    dismissWelcome(); return;
   }
-  hideMaintenancePopup();
   me = (st && st.user) || null;
   if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
-  maybeShowMilestonePopup(); maybeShowUsernamePopup(); idleLoadPlus();
+  dismissWelcome(); maybeShowMilestonePopup(); maybeShowUsernamePopup(); idleLoadPlus();
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {
@@ -987,10 +972,10 @@ async function editor(letterId) {
             if (xhr.status === 200) { letter = d.letter; resolve(); }
             else { const e = new Error(d.error || 'Upload failed. Try again.');
               e.status = xhr.status; e.code = d.code;
-              if (isUnavailable(e)) showMaintenancePopup(() => location.reload());
+              if (isUnavailable(e)) showInlineError(() => location.reload(), e.message);
               reject(e); } };
-          xhr.onerror = () => { const e = new Error('Under maintenance — back soon. Your letters are safe.');
-            e.status = 0; e.code = 'NETWORK'; showMaintenancePopup(() => location.reload()); reject(e); };
+          xhr.onerror = () => { const e = new Error('Connection problem. Check your internet and try again.');
+            e.status = 0; e.code = 'NETWORK'; reject(e); };
           xhr.ontimeout = () => reject(new Error('Upload timed out. Retry on a stronger connection.'));
           xhr.timeout = 120000;
           xhr.send(JSON.stringify({ data }));
@@ -1125,15 +1110,15 @@ async function recipient(token) {
       Ask the sender to copy the full link and send it again — do not type it by hand.</p>
       <a class="btn" href="#/write">Write your own letter</a></div>`; return;
   }
-  recipientShell(); // sealed envelope behind any maintenance popup
+  recipientShell();
   let meta;
   try { meta = await api('open/' + encodeURIComponent(token), { retry: () => recipient(token) }); }
   catch(e) {
-    if (e.code === 'OLD_LETTER_UNAVAILABLE') { showOldLinkPopup(() => recipient(token)); return; }
-    if (isUnavailable(e)) { showMaintenancePopup(() => recipient(token)); return; }
+    document.querySelector('.inline-error')?.remove();
+    // Inline error page for every failure (old links included) — no popup.
     // Only a healthy lookup that truly has no such token reaches not-found.
     app.innerHTML = `<div class="fade"><p class="eyebrow">A letter for you</p>
-    <h2>${e.code==='LINK_EXPIRED'?'This link has expired':e.code==='LINK_REVOKED'?'This link was revoked':'We could not find this letter'}</h2><p class="sub">${esc(e.message)}</p>
+    <h2>${e.code==='OLD_LETTER_UNAVAILABLE'?'This link no longer works':e.code==='LINK_EXPIRED'?'This link has expired':e.code==='LINK_REVOKED'?'This link was revoked':isUnavailable(e)?'Something went wrong':'We could not find this letter'}</h2><p class="sub">${esc(e.message)}</p>
     <p class="note">If the sender just shared it, ask them to resend the complete link from the Publish screen.</p>
     <button class="btn ghost" onclick="location.reload()">Try again</button>
     <a class="btn" href="#/write" style="margin-top:10px">Write your own letter</a></div>`; return; }
@@ -1156,8 +1141,7 @@ async function recipient(token) {
       setTimeout(() => showLetter(token, data), reduced ? 60 : 2500); // R3: crack → flap → letter out
     } catch(e) {
       $('#open').disabled = false;
-      if (e.code === 'OLD_LETTER_UNAVAILABLE') { showOldLinkPopup(attemptOpen); return; }
-      if (isUnavailable(e)) { showMaintenancePopup(attemptOpen); return; }
+      document.querySelector('.inline-error')?.remove();
       // R2 shake + friendly retry (wrong name, lockout, true not-found)
       const env = $('#env'); env.classList.remove('shake'); void env.offsetWidth; env.classList.add('shake');
       $('#err').textContent = e.message;

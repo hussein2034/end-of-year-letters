@@ -594,7 +594,7 @@ function stripMetadata(buf, mime) {
 // store may be an older letter still in the suspended Blob store: try to
 // migrate it on demand (token + letter + photos, hashes preserved). If Blob
 // is unreachable we cannot prove the letter does not exist, so callers must
-// answer 503 temporarily-unavailable (maintenance popup), never not-found.
+// answer 503 temporarily-unavailable (inline error page), never not-found.
 async function findLetterByToken(tokenHash) {
   // Revoked/deleted links get a tombstone so they answer 410 immediately
   // instead of falling through to the legacy-Blob lookup (503).
@@ -627,7 +627,7 @@ const linkRevoked = res => send(res, 410, {
   error: 'This letter link has been revoked by the sender. Ask them to send a new link.',
   code: 'LINK_REVOKED' });
 const oldUnavailable = res => send(res, 503, {
-  error: 'Under maintenance — this letter is temporarily unavailable while we restore older letters. Your letters are safe.',
+  error: "This letter was sent before our storage upgrade and its link can't open right now. Your letter is safe and was never shown to the public. Please ask the sender to create and send you another letter.",
   code: 'OLD_LETTER_UNAVAILABLE' });
 
 
@@ -691,7 +691,7 @@ module.exports = async (req, res) => {
         user: u ? { email: u.email, name: u.name || null, admin: u.email === ADMIN_EMAIL } : null });
     }
     if (process.env.MAINTENANCE_MODE === '1')
-      return send(res, 503, { error: 'Under maintenance — back soon. Your letters are safe.', code: 'maintenance' });
+      return send(res, 503, { error: 'Letters is temporarily unavailable. Your letters are safe — please try again shortly.', code: 'maintenance' });
     // ---------- auth ----------
     if (route === 'auth/signup' && method === 'POST') {
       const rl = await rateLimit('signup-ip', clientIp(req), 10, 60 * 60e3);
@@ -1827,7 +1827,7 @@ module.exports = async (req, res) => {
     console.error('letters-api error', route, method, e && e.message);
     const msg = String(e && e.message || '');
     // Storage/API failure must never look like a missing letter: it is
-    // maintenance (503), and the frontend shows the maintenance popup.
+    // temporarily unavailable (503), shown as a graceful inline error.
     // LETTER_NOT_FOUND is only sent above after a healthy lookup misses.
     const storageDown = /supabase|blob|store|storage|fetch failed|network|ECONN|ETIMEDOUT|timeout|unauthorized|forbidden|quota|limits-exceeded|suspended/i.test(msg);
     const code = /Cannot find module/.test(msg) ? 'MODULE_MISSING'
@@ -1835,7 +1835,7 @@ module.exports = async (req, res) => {
     if (e.message === 'too-large') return send(res, 413, { error: 'Upload too large.', code: 'TOO_LARGE' });
     if (e.code === 'BAD_JSON') return send(res, 400, { error: 'Invalid request.', code: 'BAD_JSON' });
     return send(res, storageDown ? 503 : 500,
-      { error: storageDown ? 'Under maintenance — back soon. Your letters are safe.'
+      { error: storageDown ? 'Letters is temporarily unavailable. Your letters are safe — please try again shortly.'
                            : 'Something went wrong. Try again.', code });
   }
 };

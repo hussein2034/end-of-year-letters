@@ -1,4 +1,4 @@
-// Maintenance popup: maintenance/storage errors are 503 (popup), never
+// Graceful errors (no popups): maintenance/storage errors are 503 inline, never
 // "letter not found"; only a healthy lookup miss is LETTER_NOT_FOUND.
 const fs = require('fs');
 process.env.LETTERS_DATA_DIR = fs.mkdtempSync(require('os').tmpdir() + '/letters-maint-');
@@ -39,7 +39,7 @@ async function call(m, path, { cookie, body } = {}) {
   const st = await call('GET', '/api/status');
   check('status reports maintenance', st.status === 200 && st.json.maintenance === true);
   const mOpen = await call('GET', '/api/open/' + token);
-  check('maintenance recipient 503 popup code, not not-found',
+  check('maintenance recipient 503 inline code, not not-found',
     mOpen.status === 503 && mOpen.json.code === 'maintenance' && /letters are safe/.test(mOpen.json.error));
   const mPost = await call('POST', '/api/open/' + token, { body: { name: 'Amara' } });
   check('maintenance unlock submit 503', mPost.status === 503 && mPost.json.code === 'maintenance');
@@ -64,29 +64,32 @@ async function call(m, path, { cookie, body } = {}) {
   // Recovered: same link works again (letter was never missing).
   check('after recovery link opens again', (await call('GET', '/api/open/' + token)).status === 200);
 
-  // Frontend popup wiring.
+  // Frontend: no maintenance/old-link popups, graceful inline errors only.
   const app = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
   const css = fs.readFileSync(__dirname + '/../public/styles.css', 'utf8');
-  check('popup modal markup + copy', /maintenance-overlay/.test(app) &&
-    /role="dialog" aria-modal="true"/.test(app) &&
-    /Under maintenance/.test(app) && /your letters are safe/.test(app) && /Try again/.test(app));
-  check('sealed envelope behind recipient popup + submit blocked',
+  check('maintenance popup completely removed',
+    !/showMaintenancePopup|maintenance-overlay|maintenance-modal|Under maintenance|maintenance_preview/.test(app) &&
+    !/maintenance/.test(css));
+  check('old-link popup completely removed',
+    !/showOldLinkPopup/.test(app) && /This link no longer works/.test(app));
+  check('inline error banner with retry + dismiss',
+    /function showInlineError/.test(app) && /inline-error/.test(app) &&
+    /Try again/.test(app) && /data-dismiss/.test(app) && /\.inline-error\{/.test(css));
+  check('sealed envelope shell + submit blocked until lookup',
     /recipientShell\(\)/.test(app) && /id="open" disabled/.test(app));
   check('unavailable detection covers 500/503/network',
     /e\.status >= 500/.test(app) && /'NETWORK'/.test(app) && /STORAGE_UNAVAILABLE/.test(app));
   check('not-found only after healthy lookup',
     /Only a healthy lookup/.test(app) && /isUnavailable\(e\)/.test(app));
-  check('creator routes covered via central api() popup',
-    /showMaintenancePopup\(retry \|\|/.test(app));
-  check('maintenance_preview test flag', /maintenance_preview/.test(app));
-  check('popup overlay styles block screen', /\.maintenance-overlay\{position:fixed;inset:0;z-index:1000/.test(css));
+  check('creator routes covered via central api() inline error',
+    /showInlineError\(retry \|\|/.test(app));
 
   check('migrate-blob unauthorized 403',
     (await call('POST', '/api/admin/migrate-blob', { body: { dryRun: true } })).status === 403);
   const apiSrc = fs.readFileSync(__dirname + '/../api/app.js', 'utf8');
-  check('old-letter fallback 503 popup code, on-demand migration',
+  check('old-letter fallback 503 inline code, on-demand migration, no popup copy',
     /OLD_LETTER_UNAVAILABLE/.test(apiSrc) && /migratePaths/.test(apiSrc) &&
-    /this link no longer works/.test(app));
+    /This link no longer works/.test(app) && !/Under maintenance/.test(apiSrc));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   server.close(); process.exit(fail ? 1 : 0);

@@ -13,7 +13,7 @@ check('overscroll-behavior-x none', (css.match(/overscroll-behavior-x:none/g) ||
 check('body touch-action pan-y only', /body\{[^}]*touch-action:pan-y pinch-zoom/.test(css));
 check('html touch-action pan-y only', /html\{touch-action:pan-y pinch-zoom\}/.test(css));
 check('nav/editor/overlays/controls pan-y only',
-  /#app,\.dock,\.editor-nav,\.guide-overlay,\.maintenance-overlay,\s*a,button,input,textarea,select,label[^{]*\{touch-action:pan-y pinch-zoom\}/.test(css));
+  /#app,\.dock,\.editor-nav,\.guide-overlay,\.legacy-overlay,\s*a,button,input,textarea,select,label[^{]*\{touch-action:pan-y pinch-zoom\}/.test(css));
 check('no touch-action manipulation/auto left', !/touch-action:(manipulation|auto)/.test(css));
 check('inputs 16px (no iOS focus zoom)', /input,textarea,select\{font-size:16px\}/.test(css));
 check('guide locks body scroll', app.includes("classList.add('scroll-locked')") && app.includes("classList.remove('scroll-locked')"));

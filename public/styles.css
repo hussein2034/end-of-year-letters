@@ -69,13 +69,15 @@ select{width:100%;padding:15px 16px;border:1.5px solid var(--line);border-radius
 .ai-card{border-color:#d9bd8a;background:linear-gradient(160deg,#fffaf0,#fbf0d8)}
 .btn:disabled{opacity:.6;cursor:wait}
 
-/* maintenance popup: blocks creator + recipient until storage/API is back */
-body.maintenance-open{overflow:hidden}
-.maintenance-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,33,24,.52);backdrop-filter:blur(5px);animation:fade .3s ease-out}
-.maintenance-modal{width:min(440px,100%);background:var(--paper);border:1px solid var(--line);border-radius:26px;padding:34px 28px 26px;box-shadow:0 30px 80px rgba(43,33,24,.35);text-align:center;animation:maintenance-pop .35s cubic-bezier(.16,1,.3,1)}
-.maintenance-seal{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9c2438,var(--burgundy) 65%);color:#f6d9a8;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 10px 24px rgba(80,10,20,.4)}
-.maintenance-modal .btn{margin-top:18px}
-@keyframes maintenance-pop{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+/* graceful inline error banner (no modal) + old-account modal */
+.inline-error{border-color:#d9a7a7;background:rgba(255,246,240,.92);text-align:left}
+.inline-error-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.inline-error-btns .btn{flex:1 1 140px;margin:0}
+.legacy-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,33,24,.52);backdrop-filter:blur(5px);animation:fade .3s ease-out}
+.legacy-modal{width:min(440px,100%);background:var(--paper);border:1px solid var(--line);border-radius:26px;padding:34px 28px 26px;box-shadow:0 30px 80px rgba(43,33,24,.35);text-align:center;animation:pop-in .35s cubic-bezier(.16,1,.3,1)}
+.legacy-seal{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9c2438,var(--burgundy) 65%);color:#f6d9a8;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 10px 24px rgba(80,10,20,.4)}
+.legacy-modal .btn{margin-top:18px}
+@keyframes pop-in{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
 /* app update */
 #app{padding-bottom:110px}
 
@@ -225,7 +227,7 @@ html{width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip;overscroll-beha
 body{width:100%;max-width:100%;min-height:100dvh;overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none;touch-action:pan-y pinch-zoom;position:relative}
 #app{width:100%;max-width:min(430px,100%);min-width:0;overflow-x:hidden;overflow-x:clip}
 img,video,canvas,svg{max-width:100%}
-.card,.menu-card,.prompt-card,.paper,.style-picker,.style-preview,.maintenance-modal,.guide-card,.guide-wrap{max-width:100%;min-width:0}
+.card,.menu-card,.prompt-card,.paper,.style-picker,.style-preview,.legacy-modal,.guide-card,.guide-wrap{max-width:100%;min-width:0}
 .row>*,.letter-card>*,.row-card>*,.notif-card>*,.profile-card>*,.special-row>*,.stat-row>*{min-width:0}
 .board,.tpl-grid,.style-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .polaroid,.tpl,.style-opt{min-width:0}
@@ -233,7 +235,7 @@ img,video,canvas,svg{max-width:100%}
 input,textarea,select{max-width:100%;min-width:0}
 
 .editor-nav{max-width:100%}
-.maintenance-overlay,.guide-overlay{max-width:100dvw;overflow-x:hidden;overflow-x:clip;overscroll-behavior:contain}
+.legacy-overlay,.guide-overlay{max-width:100dvw;overflow-x:hidden;overflow-x:clip;overscroll-behavior:contain}
 /* ===== realistic recipient scroll: matches style preview ===== */
 .style-scroll{width:min(390px,96%)}
 .scroll-stage{position:relative;height:190px;transition:height 1.7s cubic-bezier(.45,0,.15,1) .45s;filter:drop-shadow(0 22px 24px rgba(90,60,20,.20))}
@@ -330,13 +332,13 @@ input,textarea,select{max-width:100%;min-width:0}
    manipulation touch-action (allows pan-x), and the guide overlay never
    locked body scroll so the page dragged behind it. Lock all three. */
 html{touch-action:pan-y pinch-zoom}
-#app,.dock,.editor-nav,.guide-overlay,.maintenance-overlay,
+#app,.dock,.editor-nav,.guide-overlay,.legacy-overlay,
 a,button,input,textarea,select,label,.card,.letter-card,
 .chip,.tpl,.style-opt,.polaroid{touch-action:pan-y pinch-zoom}
 
 input,textarea,select{font-size:16px}
 body.scroll-locked{overflow:hidden;overscroll-behavior:none}
-.guide-overlay,.maintenance-overlay{overscroll-behavior:contain}
+.guide-overlay,.legacy-overlay{overscroll-behavior:contain}
 .photo-row>*,.contact-dev-btns>*,.skel-card>*,.skel-chips>*{min-width:0}
 .contact-btn{min-width:0}
 .skel-hero>div:first-child{min-width:0}
@@ -344,7 +346,7 @@ body.scroll-locked{overflow:hidden;overscroll-behavior:none}
 
 /* Milestone video popup (24h, expires 2026-12-28 17:09 WAT) */
 .milestone-overlay{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(43,33,24,.62);backdrop-filter:blur(5px);animation:fade .3s ease-out;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
-.milestone-card{position:relative;width:min(380px,100%);max-height:calc(100dvh - 32px);overflow:hidden;background:var(--paper,#fffdf7);border:1px solid var(--line,#f0e4cb);border-radius:26px;box-shadow:0 30px 80px rgba(43,33,24,.4);animation:maintenance-pop .35s cubic-bezier(.16,1,.3,1)}
+.milestone-card{position:relative;width:min(380px,100%);max-height:calc(100dvh - 32px);overflow:hidden;background:var(--paper,#fffdf7);border:1px solid var(--line,#f0e4cb);border-radius:26px;box-shadow:0 30px 80px rgba(43,33,24,.4);animation:pop-in .35s cubic-bezier(.16,1,.3,1)}
 .milestone-video{display:block;width:min(100%,calc(min(58dvh,540px)*9/16));height:min(58dvh,540px);margin:0 auto;object-fit:contain;background:#f7efe0}
 .milestone-close{position:absolute;top:12px;right:12px;z-index:2;width:40px;height:40px;border:0;border-radius:50%;background:rgba(36,26,23,.72);color:#fff;font-size:17px;line-height:1;cursor:pointer}
 .milestone-sound{position:absolute;top:12px;left:12px;z-index:2;border:0;border-radius:999px;padding:10px 14px;background:rgba(36,26,23,.72);color:#fff;font:600 13px Inter,sans-serif;cursor:pointer}
@@ -355,7 +357,7 @@ body.scroll-locked{overflow:hidden;overscroll-behavior:none}
 
 /* Username announcement popup (once per browser) */
 .username-pop-overlay{position:fixed;inset:0;z-index:960;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(43,33,24,.62);backdrop-filter:blur(5px);animation:fade .3s ease-out;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
-.username-pop-card{position:relative;width:min(380px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--paper,#fffdf7);border:1px solid var(--line,#f0e4cb);border-radius:26px;box-shadow:0 30px 80px rgba(43,33,24,.4);padding:22px 22px 18px;text-align:center;animation:maintenance-pop .35s cubic-bezier(.16,1,.3,1)}
+.username-pop-card{position:relative;width:min(380px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--paper,#fffdf7);border:1px solid var(--line,#f0e4cb);border-radius:26px;box-shadow:0 30px 80px rgba(43,33,24,.4);padding:22px 22px 18px;text-align:center;animation:pop-in .35s cubic-bezier(.16,1,.3,1)}
 .username-pop-close{position:absolute;top:12px;right:12px;width:40px;height:40px;border:0;border-radius:50%;background:#f3e8d2;color:#5a0f1e;cursor:pointer;display:grid;place-items:center}
 .username-pop-close svg{width:18px;height:18px}
 .username-pop-art{margin:2px auto 4px;max-width:250px}
@@ -489,7 +491,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid rgba(90,15,30,.45);out
 .menu-card a{border-bottom:1px solid rgba(255,255,255,.65)}
 .avatar{background:linear-gradient(150deg,#8c2036,#4a0c1c);box-shadow:inset 0 0 0 2px #c69c4a}
 .seal-ava{background:radial-gradient(circle at 35% 30%,#9c2438,#5a0f1e 65%)}
-.maintenance-modal,.guide-card{background:rgba(255,252,246,.88);border-radius:28px}
+.legacy-modal,.guide-card{background:rgba(255,252,246,.88);border-radius:28px}
 .skel{background:rgba(255,252,246,.6)}
 /* desktop / tablet: two-column home like Figma desktop screens */
 @media(min-width:900px){
