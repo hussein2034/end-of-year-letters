@@ -226,10 +226,9 @@ function publicProfile(prof) {
 }
 async function claimUsername(u, raw) {
   const v = validateUsername(raw); if (!v.ok) return v;
-  await ensureLegacyBackfill().catch(() => {});
-  const prof = await ensureProfile(u);
   const taken = { ok: false, error: 'Username is taken.', code: 'USERNAME_TAKEN' };
-  const hold = await usernameHold(v.username);
+  const [, prof, hold] = await Promise.all([
+    ensureLegacyBackfill().catch(() => {}), ensureProfile(u), usernameHold(v.username)]);
   if (hold && hold.previousUid !== u.uid) return taken;
   if (prof.username === v.username) {
     const holder = await store.getJSON(usernamePath(v.username));
@@ -264,16 +263,21 @@ async function claimUsername(u, raw) {
     // the earliest deterministic claim wins; an existing holder always
     // wins. Strict atomicity activates automatically once
     // SUPABASE_SERVICE_ROLE_KEY is present in the server env.
-    const holder = await store.getJSON(usernamePath(v.username));
-    if (holder && holder.uid !== u.uid) return taken;
+    const claimId = id(); const prefix = `username-claims/${v.username}/`;
+    const [holder] = await Promise.all([
+      store.getJSON(usernamePath(v.username)),
+      store.putJSON(`${prefix}${claimId}.json`, { claimId, uid: u.uid, createdAt: Date.now() })]);
+    if (holder) {
+      await store.del(`${prefix}${claimId}.json`);
+      if (holder.uid !== u.uid) return taken;
+    }
     if (!holder) {
-      const claimId = id(); const prefix = `username-claims/${v.username}/`;
-      await store.putJSON(`${prefix}${claimId}.json`, { claimId, uid: u.uid, createdAt: Date.now() });
       await sleep(300);
-      const claims = (await Promise.all((await store.list(prefix)).map(x => store.getJSON(x))))
+      const [claimPaths, holder2] = await Promise.all([
+        store.list(prefix), store.getJSON(usernamePath(v.username))]);
+      const claims = (await Promise.all(claimPaths.map(x => store.getJSON(x))))
         .filter(c => c && Date.now() - c.createdAt < 10 * 60e3)
         .sort((a, b) => a.createdAt - b.createdAt || String(a.claimId).localeCompare(String(b.claimId)));
-      const holder2 = await store.getJSON(usernamePath(v.username));
       if ((holder2 && holder2.uid !== u.uid) || !claims.length || claims[0].uid !== u.uid) {
         await store.del(`${prefix}${claimId}.json`);
         return taken;
@@ -1279,18 +1283,7 @@ module.exports = async (req, res) => {
     if (route === 'profile/me' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
       await ensureLegacyBackfill().catch(() => {});
-      let prof = await repairUsernameRecord(await store.getJSON(profilePath(u.uid)));
-      if (!prof || !prof.username) {
-        // Reverse repair: username record exists but profile lost it
-        // (partial claim / older build) — Profile must still show it.
-        const names = (await store.list('usernames/')).map(x => x.slice(10, -5));
-        // Parallel batches: sequential reads made Profile take ~4s for
-        // users without a username, so Save/Claim looked dead.
-        const recs = await mapBatches(names, n =>
-          store.getJSON(usernamePath(n)).then(rec => ({ n, rec })).catch(() => null));
-        const hit = recs.find(x => x && x.rec && x.rec.uid === u.uid);
-        if (hit) prof = await repairProfileForUsername(hit.n, u.uid);
-      }
+      const prof = await repairUsernameRecord(await store.getJSON(profilePath(u.uid)));
       return send(res, 200, { profile: prof ? { ...publicProfile(prof),
         directFrom: prof.directFrom || 'everyone' }
         : { ...publicProfile(defaultProfile(u)), directFrom: 'everyone' } });
