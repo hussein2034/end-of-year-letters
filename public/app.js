@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228e';
+const PLUS_V='20261228f';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -400,7 +400,9 @@ const cleanToken = raw => {
   const m = t.match(/[A-Za-z0-9_-]{20,}/); // strip punctuation/spaces apps add when sharing
   return m ? m[0] : t.trim();
 };
+let routeSeq = 0; // async pages must not overwrite a newer route
 function route() {
+  routeSeq++;
   stopHeroCycle(); stopGreetingTimer();
   if (!document.querySelector('.guide-overlay')) document.body.classList.remove('scroll-locked');
   const pathMatch = location.pathname.match(/^\/l\/([^/?#]+)/);
@@ -477,8 +479,10 @@ function auth() {
 /* C3 dashboard */
 async function dashboard() {
   if (!me) return location.hash = '#/auth';
+  const seq = routeSeq;
   skeleton('list','letters');
   const { letters } = await api('letters');
+  if (seq !== routeSeq) return; // user already navigated away
   const row=l=>`<div class="card letter-card" data-id="${l.id}" data-status="${l.status}" data-name="${esc((l.recipient||'').toLowerCase())}">
       <div class="env-thumb"><span>✦</span></div>
       <div class="lc-main"><strong>${esc(l.recipient || 'Untitled letter')}</strong>
@@ -911,10 +915,12 @@ function privacy() {
 /* admin stats + accounts + reports (counts and account details only,
    never letter content, recipient or password) */
 async function admin() {
+  const seq = routeSeq;
   skeleton('grid','profile');
   try {
     const [{ stats }, { accounts }, { reports }] = await Promise.all(
       [api('admin/stats'), api('admin/accounts'), api('admin/reports')]);
+    if (seq !== routeSeq) return;
     const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined,
       { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
     const card = (label, value) => `<div class="card" style="flex:1 1 40%;text-align:center">
@@ -1134,8 +1140,10 @@ function shell(active,html){app.innerHTML=`<div class="fade">${html}</div>${nav(
  const g=$('#guide-link'); if(g)g.onclick=e=>{e.preventDefault();startGuide(0);};}
 async function home(){
  if(!me){landing();return;}
+ const seq=routeSeq;
  skeleton('home','home');
  const [{letters},{unread}]=await Promise.all([api('letters'),api('notifications').catch(()=>({unread:0}))]); // inbox scan (all letters+replies) was only for this dot
+ if(seq!==routeSeq)return;
  shell('home',`<div class="top-row"><div><h2 class="page-title"><span data-day-greeting>${timeGreeting()}</span>${me.name?', '+esc(me.name.split(' ')[0]):''},</h2>
  <p class="sub">${letters.length} letter${letters.length===1?'':'s'} in the post ✉</p></div><a class="heart" href="#/inbox" aria-label="Inbox">♡${unread?'<i></i>':''}</a></div>
  <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
@@ -1156,8 +1164,9 @@ async function home(){
  maybeGuide();
 }
 async function photosPage(){ if(!me)return location.hash='#/auth';
+ const seq=routeSeq;
  skeleton('grid','profile');
- const {letters}=await api('letters'); const all=letters.flatMap(l=>(l.photos||[]).map(p=>({...p,letter:l})));
+ const {letters}=await api('letters'); if(seq!==routeSeq)return; const all=letters.flatMap(l=>(l.photos||[]).map(p=>({...p,letter:l})));
  shell('photos',`<p class="eyebrow">Photos</p><h2>Your photo boards</h2>
  ${all.length?`<div class="board">${all.map(p=>`<figure class="polaroid"><img loading="lazy" src="/api/photo-owner?letter=${p.letter.id}&photo=${p.id}"><figcaption>${esc(p.caption||p.letter.recipient||'')}</figcaption></figure>`).join('')}</div>`
  :'<div class="card"><p class="sub">No photos yet. Add up to five to a letter.</p><a class="btn" href="#/write">Create a letter</a></div>'}`);}
@@ -1192,8 +1201,9 @@ function profile(){ if(!me)return location.hash='#/auth';
  $('#out2').onclick=async()=>{await api('auth/logout',{method:'POST'});me=null;location.hash='#/';};
  $('#delacct2').onclick=async e=>{e.preventDefault();if(prompt('Type DELETE to confirm.')==='DELETE'){await api('auth/delete-account',{method:'POST',body:{confirm:'DELETE'}});me=null;location.hash='#/';}};}
 async function inbox(){ if(!me)return location.hash='#/auth';
+ const seq=routeSeq;
  skeleton('list','letters');
- const {threads,notifications}=await api('inbox');
+ const {threads,notifications}=await api('inbox'); if(seq!==routeSeq)return;
  shell('letters',`${homeBtn('#/home')}<h2 class="page-title">Inbox</h2><p class="sub">${threads.length} thread${threads.length===1?'':'s'} · replies, right under yours</p>
  <div id="plus-direct-inbox"></div>
  ${notifications.length?notifications.slice(0,8).map(n=>`<div class="card notif-card"><span class="seal-ava">${n.type==='reply'?'↩':'✉'}</span><div><strong>${esc(n.text)}</strong><p class="lc-meta">${new Date(n.at).toLocaleDateString()}</p></div><i class="dot"></i></div>`).join(''):''}
@@ -1245,8 +1255,10 @@ function startGuide(i){
  o.querySelector('#g-next').onclick=()=>{ if(i<6)startGuide(i+1); else {done();location.hash='#/write';} };
 }
 async function business(){ if(!me)return location.hash='#/auth';
+ const seq=routeSeq;
  skeleton('grid','business');
  const [{templates},dash]=await Promise.all([api('business/templates'),api('business/dashboard')]);
+ if(seq!==routeSeq)return;
  const q=dash.quota;
  shell('business',`<p class="eyebrow">For business</p><h2 class="page-title">Appreciate customers</h2><p class="sub">Sealed letters your customers actually open.</p><div class="chips"><span class="chip on">All</span><span class="chip">Thank you</span><span class="chip">Seasonal</span><span class="chip">Loyalty</span></div>
  <div class="card quota"><strong>Free plan · ${q.used}/${q.limit} sends used · ${q.remaining} left</strong>
