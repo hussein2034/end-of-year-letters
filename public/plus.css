@@ -135,3 +135,7 @@ body.mb-lock{overflow:hidden}
 .plus-badge{display:inline-block;background:#f7e8d8;color:#5a0f1e;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700}
 
 .plus-username{font-size:20px;font-weight:700;color:#5a0f1e;margin:4px 0 12px}
+
+/* Dec 28 redesign: plus surfaces match glass system */
+.plus-result,.plus-toggle{background:rgba(255,252,246,.55);border:1px solid rgba(255,255,255,.75);border-radius:22px;backdrop-filter:blur(12px)}
+.plus-card{border-radius:26px}

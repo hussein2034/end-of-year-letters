@@ -40,7 +40,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228k';
+const PLUS_V='20261228r';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -470,27 +470,43 @@ function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const [page, arg] = h.split('/');
   ({ '': landing, home, write: () => editor(null), auth, dashboard, photos: photosPage, profile, inbox, notifications, business, guide: () => { home(); setTimeout(()=>startGuide(0),50); }, edit: () => editor(arg),
-     privacy, admin, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
+     privacy, admin, birthdays: birthdaysSoon, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
   maybeShowMilestonePopup(); maybeShowUsernamePopup();
   if(me&&window.LettersPlus){LettersPlus.enhanceNav();LettersPlus.placeIndicator(true);LettersPlus.refreshBadge();} else if(me) idleLoadPlus();
 }
 
+
+/* Dec 28 redesign: date eyebrow + Birthdays (coming soon, inaccessible) */
+function dateEyebrow(){const d=new Date();const days=['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];const mon=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];return days[d.getDay()]+' · '+mon[d.getMonth()]+' '+d.getDate();}
+const CAKE_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21h16M5 21v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/><path d="M5 17c2 1.4 4-1.4 6 0s4-1.4 6 0 2 .8 2 .8"/><path d="M12 9V6.5"/><path d="M12 3.2c.9 1 .9 2 0 3-.9-1-.9-2 0-3z"/></svg>';
+function birthdayCard(){return `<section class="bday-card" aria-label="Birthdays coming soon">
+ <div class="bday-main"><span class="bday-icon">${CAKE_ICON}</span><div><strong>Never miss a birthday.</strong>
+ <p>Birthday letters, countdowns and surprises are on the way.</p></div>
+ <span class="soon-badge">Coming soon</span></div>
+ <div class="bday-tiles" aria-hidden="true"><span><b>--</b><i>days</i></span><span><b>--</b><i>hrs</i></span><span><b>--</b><i>min</i></span></div>
+ <button class="btn" type="button" disabled aria-disabled="true">Write birthday letter — coming soon</button></section>`;}
+function birthdaysSoon(){const html=`<p class="eyebrow">${dateEyebrow()}</p><h1 class="page-h">Never miss<br>a birthday.</h1>
+ ${birthdayCard()}<p class="note" style="text-align:left">This feature is still being finished, so it can't be opened yet. Your letters, inbox and share links keep working as normal.</p>
+ <a class="btn ghost" href="#/home">Back home</a>`;
+ if(me)shell('home',html);else app.innerHTML=`<div class="fade">${html}</div>`;}
+function heroCard(ctaHref,ctaText){return `<div class="hero-card2"><div class="hero-panel"><div class="hero-env">${heroCycle()}</div><span class="hero-stamp" aria-hidden="true">L</span></div>
+ <div class="hero-body"><p class="hero-title">Something arrived in the post</p>
+ <p class="hero-sub">Sealed for you · break the seal when you're ready</p>
+ <a class="btn" href="${ctaHref}">${ctaText}</a></div></div>`;}
+
 /* C1 landing */
 function landing() {
-  app.innerHTML = `<div class="fade"><p class="eyebrow">End-of-year letters · Free</p>
-  <h1>Send a letter they open like real mail.</h1>
-  <p class="sub">Write it, add up to five photos with notes, share one private link.
-  They enter their name — and break the seal.</p>
-  <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
-  <p class="hero-title">Something arrived<br>in the post.</p>
-  <a class="btn small" href="#/write">Write a letter →</a></div>
-  <div class="hero-env">${heroCycle()}</div></div>
+  app.innerHTML = `<div class="fade"><p class="eyebrow">${dateEyebrow()}</p>
+  <h1 class="page-h">Some words<br>deserve a letter.</h1>
+  <p class="sub">Write it, add up to five photos with notes, send it to a username or share one private link. They enter their name — and break the seal.</p>
+  ${birthdayCard()}
+  ${heroCard('#/write','Write a letter')}
   <p class="note" style="text-align:left">A letter, sealed with care. Start writing now — no account needed.
   Sign up only to save or publish.</p>
   ${me ? `<a class="btn ghost" href="#/dashboard">My letters</a>` : `<a class="btn ghost" href="#/auth">Log in</a>`}
-  <div class="prompt-card"><p class="eyebrow">✦ Today's prompt</p>
-  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></div>
+  <a class="prompt-card" href="#/write"><p class="eyebrow">✦ Today's prompt</p>
+  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></a>
   ${contactDeveloper()}
   <p class="note"><a href="#/privacy">Privacy</a></p></div>${me?nav('home'):''}`;
   wireHeroCycle();
@@ -1203,15 +1219,14 @@ const NAV_ICON={
  create:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
  business:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5M3 13h18M10 13v1.5h4V13"/></svg>',
  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>'};
-const NAV=[['home','Home','#/home'],['letters','Letters','#/dashboard'],['create','Create','#/write'],['business','Business','#/business']];
+const NAV=[['home','Home','#/home'],['letters','Letters','#/dashboard'],['create','Create','#/write'],['business','Business','#/business'],['profile','Profile','#/profile']];
+NAV_ICON.profile='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg>';
 function nav(active){ if(!me||isRecipientRoute())return '';
- const initials=esc(((me.name||me.email||'?').trim().split(/\s+/).slice(0,2).map(w=>(w[0]||'').toUpperCase()).join(''))||'?');
  return `<nav class="dock" aria-label="Primary"><div class="nav-main">
   <span class="nav-indicator" aria-hidden="true"></span>
-  ${NAV.map(([k,l,h])=>`<a class="${k===active?'on':''}" href="${h}" ${k===active?'aria-current="page"':''}>${NAV_ICON[k]}<span>${l}</span></a>`).join('')}
-  </div><div class="nav-side">
-  <a class="nav-bell ${active==='notifications'?'on':''}" href="#/notifications" aria-label="Notifications">${NAV_ICON.bell}<span class="badge" hidden></span></a>
-  <a class="nav-avatar ${active==='profile'?'on':''}" href="#/profile" aria-label="Profile">${initials}</a>
+  ${NAV.map(([k,l,h])=>k==='create'
+    ?`<a class="nav-create ${k===active?'on':''}" href="${h}" aria-label="Create a letter" ${k===active?'aria-current="page"':''}><span class="nav-plus" aria-hidden="true">+</span></a>`
+    :`<a class="${k===active?'on':''}" href="${h}" ${k===active?'aria-current="page"':''}>${NAV_ICON[k]}<span>${l}</span></a>`).join('')}
   </div></nav>`;}
 function shell(active,html){app.innerHTML=`<div class="fade">${html}</div>${nav(active)}`;
  const g=$('#guide-link'); if(g)g.onclick=e=>{e.preventDefault();startGuide(0);};}
@@ -1221,21 +1236,24 @@ async function home(){
  skeleton('home','home');
  const [{letters},{unread}]=await Promise.all([api('letters'),api('notifications').catch(()=>({unread:0}))]); // inbox scan (all letters+replies) was only for this dot
  if(seq!==routeSeq)return;
- shell('home',`<div class="top-row"><div><h2 class="page-title"><span data-day-greeting>${timeGreeting()}</span>${me.name?', '+esc(me.name.split(' ')[0]):''},</h2>
- <p class="sub">${letters.length} letter${letters.length===1?'':'s'} in the post ✉</p></div><a class="heart" href="#/inbox" aria-label="Inbox">♡${unread?'<i></i>':''}</a></div>
- <div class="hero-card"><div><p class="eyebrow">A letter for you</p>
- <p class="hero-title">Something arrived<br>in the post.</p>
- <a class="btn small" href="#/dashboard">Open letter →</a></div>
- <div class="hero-env">${heroCycle()}</div></div>
- <div class="sec-row"><h3>Continue writing</h3><a href="#/dashboard">See all</a></div>
- ${letters.length?letters.slice(0,3).map(l=>`<a class="card row-card" href="#/edit/${l.id}"><span class="seal-ava">✦</span>
-   <span class="lc-main"><strong>For ${esc(l.recipient||'Untitled')}</strong><span class="lc-meta">${esc(l.status)}${(l.photos||[]).length?' · photos added':''}</span></span><span class="chev">›</span></a>`).join('')
+ shell('home',`<div class="home-cols"><div class="home-main">
+ <p class="eyebrow">${dateEyebrow()}</p>
+ <h1 class="page-h">Some words<br>deserve a letter.</h1>
+ <div class="top-row"><p class="sub"><span data-day-greeting>${timeGreeting()}</span>${me.name?', '+esc(me.name.split(' ')[0]):''} · ${letters.length} letter${letters.length===1?'':'s'} in the post</p>
+ <span class="home-actions"><a class="heart nav-bell" href="#/notifications" aria-label="Notifications">${NAV_ICON.bell}<span class="badge" hidden></span></a>
+ <a class="heart" href="#/inbox" aria-label="Inbox">♡${unread?'<i></i>':''}</a></span></div>
+ ${heroCard('#/dashboard','Break the seal')}
+ </div><div class="home-side">
+ ${birthdayCard()}
+ <p class="eyebrow sec-eyebrow">Continue writing</p>
+ ${letters.length?`<div class="cont-grid">${letters.slice(0,4).map((l,i)=>`<a class="cont-card ${i%2?'light':'dark'}" href="#/edit/${l.id}"><strong>For ${esc(l.recipient||'Untitled')}</strong><span>${l.status==='opened'?'Opened':l.status==='ready'||l.published?'Ready to send':'Draft'}${(l.photos||[]).length?' · photos added':''}</span></a>`).join('')}</div>`
  :'<div class="card"><p class="sub">No letters yet.</p><a href="#/write">Create your first →</a></div>'}
  <div id="plus-search"></div>
  <a class="prompt-card" href="#/write"><p class="eyebrow">✦ Today's prompt</p>
  <p class="prompt-title">Who made your year softer?</p><p>Write it in 2 minutes →</p></a>
  <div class="card"><strong>For business owners</strong><p class="sub">Appreciate customers with branded letters. 10 free sends a month.</p><a href="#/business">Business templates →</a></div>
- ${contactDeveloper()}`);
+ ${contactDeveloper()}
+ </div></div>`);
  wireHeroCycle(); wireGreeting();
  loadPlus().then(x=>x.homeSearch($('#plus-search'))).catch(()=>{});
  maybeGuide();
@@ -1257,6 +1275,8 @@ function profile(){ if(!me)return location.hash='#/auth';
  <a href="#/inbox"><span>♡</span>Replies inbox<b>›</b></a>
  <a href="#/business"><span>▦</span>Business templates<b>›</b></a>
  <a href="#/photos"><span>▧</span>Photo boards<b>›</b></a>
+ <a href="#/notifications"><span>♪</span>Notifications<b>›</b></a>
+ <a href="#/birthdays" aria-disabled="true"><span>✦</span>Birthdays<em class="soon-badge">Coming soon</em><b>›</b></a>
  ${me.admin?'<a href="#/admin"><span>✦</span>Admin<b>›</b></a>':''}
  <a href="#" id="tour"><span>◎</span>Replay first-time guide<b>›</b></a></div>
  <div class="card"><strong>Change password</strong>
