@@ -7,11 +7,20 @@
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   async function api(path, opts = {}) {
-    const r = await fetch('/api/' + path, {
-      method: opts.method || 'GET',
-      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    let r;
+    try {
+      r = await fetch('/api/' + path, {
+        method: opts.method || 'GET', signal: ctl.signal,
+        headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
+    } catch (e) {
+      throw new Error(e && e.name === 'AbortError'
+        ? 'That took too long — check your connection and tap again.'
+        : 'Network error — check your connection and tap again.');
+    } finally { clearTimeout(timer); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(d.error || 'Something went wrong.'); e.code = d.code; throw e; }
     return d;
@@ -187,7 +196,7 @@
   }
 
   /* ---------- profile settings ---------- */
-  async function profileSettings(root) {
+  async function profileSettings(root, notice) {
     if (!root) return;
     root.innerHTML = '<div class="card plus-card"><p class="sub">Loading profile…</p></div>';
     let prof;
@@ -213,7 +222,7 @@
       <label>Direct letters from</label>
       <select id="pf-from"><option value="everyone" ${prof.directFrom !== 'accepted' ? 'selected' : ''}>Everyone</option>
       <option value="accepted" ${prof.directFrom === 'accepted' ? 'selected' : ''}>Only people I accepted before</option></select>
-      <p class="err" id="pf-err"></p>
+      <p class="err" id="pf-err" role="alert" aria-live="polite" ${notice ? 'style="color:inherit"' : ''}>${notice ? esc(notice) : ''}</p>
       <button type="button" class="btn" id="pf-save">Save profile</button>
       <div id="pf-blocks"></div></div>`;
     const err = root.querySelector('#pf-err');
@@ -231,16 +240,30 @@
       }, 300);
     });
     const claimBtn=root.querySelector('#pf-claim'); if(claimBtn) claimBtn.onclick = async () => {
+      if (claimBtn.disabled) return;
+      const avail = root.querySelector('#pf-avail');
       err.textContent = '';
+      if (!root.querySelector('#pf-username').value.trim()) {
+        if (avail) avail.textContent = 'Type a username first, then tap Claim.';
+        root.querySelector('#pf-username').focus(); return;
+      }
+      claimBtn.disabled = true; claimBtn.textContent = 'Claiming…';
+      if (avail) avail.textContent = 'Claiming your username…';
       try {
         const d = await api('profile/username', { method: 'POST',
           body: { username: root.querySelector('#pf-username').value } });
-        err.style.color = 'inherit'; err.textContent = `Username claimed: @${d.username}`;
-        profileSettings(root);
-      } catch (e) { err.style.color = ''; err.textContent = e.message; }
+        profileSettings(root, `Username claimed: @${d.username}`);
+      } catch (e) {
+        claimBtn.disabled = false; claimBtn.textContent = 'Claim';
+        if (avail) avail.textContent = e.message;
+        err.style.color = ''; err.textContent = e.message;
+      }
     };
-    root.querySelector('#pf-save').onclick = async () => {
+    const saveBtn = root.querySelector('#pf-save');
+    saveBtn.onclick = async () => {
+      if (saveBtn.disabled) return;
       err.textContent = '';
+      saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
       try {
         const saved = await api('profile', { method: 'POST', body: {
           username: root.querySelector('#pf-username').value,
@@ -251,8 +274,13 @@
           allowAnonymousDirectLetters: root.querySelector('#pf-anon').checked,
           directFrom: root.querySelector('#pf-from').value,
         } });
-        err.style.color = 'inherit'; err.textContent = saved.profile && saved.profile.username ? `Profile saved. Username @${saved.profile.username} is registered.` : 'Profile saved.'; profileSettings(root);
-      } catch (e) { err.style.color = ''; err.textContent = e.message; }
+        profileSettings(root, saved.profile && saved.profile.username
+          ? `Profile saved. Username @${saved.profile.username} is registered.` : 'Profile saved.');
+      } catch (e) {
+        saveBtn.disabled = false; saveBtn.textContent = 'Save profile';
+        err.style.color = ''; err.textContent = e.message;
+        err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
     };
     try {
       const { blocks } = await api('blocks');

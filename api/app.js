@@ -1284,10 +1284,12 @@ module.exports = async (req, res) => {
         // Reverse repair: username record exists but profile lost it
         // (partial claim / older build) — Profile must still show it.
         const names = (await store.list('usernames/')).map(x => x.slice(10, -5));
-        for (const n of names) {
-          const rec = await store.getJSON(usernamePath(n));
-          if (rec && rec.uid === u.uid) { prof = await repairProfileForUsername(n, u.uid); break; }
-        }
+        // Parallel batches: sequential reads made Profile take ~4s for
+        // users without a username, so Save/Claim looked dead.
+        const recs = await mapBatches(names, n =>
+          store.getJSON(usernamePath(n)).then(rec => ({ n, rec })).catch(() => null));
+        const hit = recs.find(x => x && x.rec && x.rec.uid === u.uid);
+        if (hit) prof = await repairProfileForUsername(hit.n, u.uid);
       }
       return send(res, 200, { profile: prof ? { ...publicProfile(prof),
         directFrom: prof.directFrom || 'everyone' }
