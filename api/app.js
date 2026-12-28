@@ -225,6 +225,7 @@ function publicProfile(prof) {
 }
 async function claimUsername(u, raw) {
   const v = validateUsername(raw); if (!v.ok) return v;
+  await ensureLegacyBackfill().catch(() => {});
   const prof = await ensureProfile(u);
   const taken = { ok: false, error: 'Username is taken.', code: 'USERNAME_TAKEN' };
   const hold = await usernameHold(v.username);
@@ -290,8 +291,10 @@ async function claimUsername(u, raw) {
 }
 async function resolveUsername(raw) {
   const v = validateUsername(raw); if (!v.ok) return null;
+  await ensureLegacyBackfill().catch(() => {});
   const rec = await store.getJSON(usernamePath(v.username));
-  return rec ? { username: v.username, uid: rec.uid } : null;
+  const uid = legacyUid(rec);
+  return uid ? { username: v.username, uid } : null;
 }
 // Self-repair: a claimed username must always be findable. If the profile
 // document is missing/mismatched but the username record exists, rebuild it;
@@ -326,6 +329,112 @@ async function repairUsernameRecord(prof) {
     }
   }
   return prof;
+}
+
+// ---- Legacy username backfill (pre-fix records) ----
+// Older builds could leave a username only in profiles/<uid>.json, in a
+// non-canonical usernames/<MixedCase>.json path, or with visibility
+// missing. Search only read canonical lowercase username paths, so such
+// users (e.g. Mohammed.S.O) were "not found" and the name even looked
+// available. One idempotent backfill scans both document sets, creates
+// the canonical usernames/<lowercase>.json record for the rightful
+// owner, normalizes the profile, and records a marker so later
+// searches stay fast. No SQL, no migration: same JSON documents.
+const BACKFILL_MARKER = 'username-backfill/v1.json';
+let backfillPromise = null;
+const legacyUid = rec => rec && (rec.uid || rec.userId || rec.ownerId || rec.id) || null;
+async function mapBatches(items, fn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += 25)
+    out.push(...await Promise.all(items.slice(i, i + 25).map(fn)));
+  return out;
+}
+async function backfillLegacyUsernames() {
+  if (await store.getJSON(BACKFILL_MARKER)) return { already: true };
+  const [unamePaths, profPaths] = await Promise.all([
+    store.list('usernames/'), store.list('profiles/')]);
+  const candidates = new Map(); // normalized name -> [{uid, at, canonical, path}]
+  const add = (rawName, uid, at, canonical, path) => {
+    const v = validateUsername(rawName);
+    if (!v.ok || !uid) return;
+    if (!candidates.has(v.username)) candidates.set(v.username, []);
+    candidates.get(v.username).push({ uid, at: at || 0, canonical: !!canonical, path });
+  };
+  await mapBatches(unamePaths, async path => {
+    const rec = await store.getJSON(path).catch(() => null);
+    const pathName = path.slice('usernames/'.length).replace(/\.json$/, '');
+    add(rec && rec.username || pathName, legacyUid(rec),
+      rec && (rec.claimedAt || rec.createdAt), path === usernamePath(pathName.toLowerCase()), path);
+    // A record whose stored username differs in case from its path is
+    // still evidence for the path name too.
+    if (rec && rec.username && rec.username.toLowerCase() !== pathName.toLowerCase())
+      add(pathName, legacyUid(rec), rec.claimedAt || rec.createdAt, false, path);
+  });
+  const profiles = new Map();
+  await mapBatches(profPaths, async path => {
+    const prof = await store.getJSON(path).catch(() => null);
+    if (!prof) return;
+    const uid = legacyUid(prof) || path.slice('profiles/'.length).replace(/\.json$/, '');
+    profiles.set(uid, prof);
+    if (prof.username) add(prof.username, uid, prof.createdAt || prof.updatedAt, false, path);
+  });
+  let repaired = 0, conflicts = 0;
+  for (const [name, list] of candidates) {
+    const uids = [...new Set(list.map(c => c.uid))];
+    // Rightful owner: canonical record holder wins; otherwise the
+    // earliest claim/profile. Conflicting later claims are left in
+    // their profiles untouched but do not become findable under the name.
+    const sorted = [...list].sort((a, b) =>
+      (b.canonical - a.canonical) || ((a.at || Infinity) - (b.at || Infinity)));
+    const owner = sorted[0].uid;
+    if (uids.length > 1) conflicts++;
+    const hold = await usernameHold(name).catch(() => null);
+    if (hold && hold.previousUid !== owner) continue; // held name: do not resurrect
+    const existing = await store.getJSON(usernamePath(name));
+    if (existing && legacyUid(existing) !== owner) { conflicts++; continue; }
+    if (!existing) {
+      const rec = { username: name, uid: owner, claimedAt: sorted[0].at || Date.now(), repaired: true };
+      const ins = await store.putIfAbsent(usernamePath(name), JSON.stringify(rec), 'application/json');
+      if (ins === false) {
+        const h = await store.getJSON(usernamePath(name));
+        if (!h || legacyUid(h) !== owner) { conflicts++; continue; }
+      } else if (ins === null) {
+        const h = await store.getJSON(usernamePath(name));
+        if (!h) await store.putJSON(usernamePath(name), rec);
+        else if (legacyUid(h) !== owner) { conflicts++; continue; }
+      }
+      repaired++;
+    }
+    // Normalize owner's profile: lowercase username, uid present, and
+    // visibility defaults to public only when missing/invalid — an
+    // explicit private choice is never overridden.
+    let prof = profiles.get(owner);
+    if (!prof) {
+      prof = { uid: owner, username: name, displayName: null, bio: '', visibility: 'public',
+        allowDirectLetters: true, allowAnonymousDirectLetters: true,
+        directFrom: 'everyone', createdAt: Date.now(), updatedAt: Date.now() };
+      await store.putJSON(profilePath(owner), prof);
+    } else if (prof.username !== name || !prof.uid ||
+        !['public', 'private'].includes(prof.visibility)) {
+      prof.username = name; prof.uid = owner;
+      if (!['public', 'private'].includes(prof.visibility)) prof.visibility = 'public';
+      prof.updatedAt = Date.now();
+      await store.putJSON(profilePath(owner), prof);
+    }
+    // Remove non-canonical duplicate username paths for the owner now
+    // that the canonical record is secured.
+    for (const c of list)
+      if (c.uid === owner && c.path && c.path.startsWith('usernames/') && c.path !== usernamePath(name))
+        await store.del(c.path);
+  }
+  const result = { at: Date.now(), names: candidates.size, repaired, conflicts };
+  await store.putJSON(BACKFILL_MARKER, result);
+  return result;
+}
+function ensureLegacyBackfill() {
+  if (!backfillPromise)
+    backfillPromise = backfillLegacyUsernames().catch(e => { backfillPromise = null; throw e; });
+  return backfillPromise;
 }
 async function notifyUser(uid, n) {
   const rec = { id: id(), read: false, createdAt: Date.now(), ...n };
@@ -1094,6 +1203,7 @@ module.exports = async (req, res) => {
     // ---------- profile / username / search / direct ----------
     if (route === 'profile/me' && method === 'GET') {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
+      await ensureLegacyBackfill().catch(() => {});
       let prof = await repairUsernameRecord(await store.getJSON(profilePath(u.uid)));
       if (!prof || !prof.username) {
         // Reverse repair: username record exists but profile lost it
@@ -1158,6 +1268,7 @@ module.exports = async (req, res) => {
       const u = await currentUser(req); if (!u) return send(res, 401, { error: 'Log in first.' });
       const v = validateUsername(url.searchParams.get('username'));
       if (!v.ok) return send(res, 200, { available: false, error: v.error });
+      await ensureLegacyBackfill().catch(() => {});
       const holder = await store.getJSON(usernamePath(v.username));
       const hold = holder ? null : await usernameHold(v.username);
       return send(res, 200, { available: (!holder || holder.uid === u.uid) &&
@@ -1169,11 +1280,12 @@ module.exports = async (req, res) => {
       if (!rl.ok) return tooMany(res, rl);
       const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
       if (q.length < 2) return send(res, 200, { users: [] });
+      await ensureLegacyBackfill().catch(() => {});
       // Substring match (exact first), and include the searcher themself
       // flagged isSelf — searching your own registered username used to
       // say "no public user found", which reads as "not registered".
-      const names = (await store.list('usernames/'))
-        .map(x => x.slice(10, -5)).filter(n => n.includes(q));
+      const names = [...new Set((await store.list('usernames/'))
+        .map(x => x.slice(10, -5).toLowerCase()))].filter(n => n.includes(q));
       names.sort((a, b) => (a === q ? -1 : b === q ? 1 :
         a.startsWith(q) === b.startsWith(q) ? a.localeCompare(b) : a.startsWith(q) ? -1 : 1));
       // Read-only search: no profile repair writes during a GET. Check in
@@ -1186,7 +1298,7 @@ module.exports = async (req, res) => {
           const prof = await store.getJSON(profilePath(rec.uid)) ||
             { username: n, displayName: null, bio: '', visibility: 'public',
               allowDirectLetters: true, allowAnonymousDirectLetters: true };
-          if (prof.visibility !== 'public' && rec.uid !== u.uid) return null;
+          if (prof.visibility === 'private' && rec.uid !== u.uid) return null;
           return { ...publicProfile(prof), username: n, isSelf: rec.uid === u.uid };
         }));
         users.push(...batch.filter(Boolean));
