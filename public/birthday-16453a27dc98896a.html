@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>A birthday letter for Kareem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font-family:Inter,system-ui,sans-serif;color:#2b1418;background:linear-gradient(155deg,#f3d9d2 0%,#faf0df 48%,#f6e3bd 100%);overflow-x:hidden}
+.wrap{max-width:520px;margin:0 auto;padding:28px 20px 48px;min-height:100dvh;display:flex;flex-direction:column}
+.eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;font-weight:700;color:#8a6420;text-align:center}
+h1{font-family:"Playfair Display",serif;font-size:42px;line-height:1.05;margin:14px 0 10px;text-align:center}
+.sub{text-align:center;color:#6f625c;line-height:1.55;margin:0 0 22px}
+.card{background:rgba(255,253,248,.82);border:1px solid rgba(255,255,255,.9);border-radius:28px;padding:24px 20px;box-shadow:0 18px 45px rgba(90,15,30,.14);backdrop-filter:blur(14px)}
+.dots{display:flex;gap:7px;justify-content:center;margin:18px 0}.dots i{width:8px;height:8px;border-radius:50%;background:#d8b7ae}.dots i.on{background:#5a0f1e;width:24px;border-radius:99px}
+label{font-size:13px;font-weight:600;display:block;margin:0 0 8px}
+input{width:100%;height:54px;border-radius:16px;border:1px solid #e3cfc4;padding:0 16px;font-size:16px;background:#fffdf8;outline:none}input:focus{border-color:#5a0f1e;box-shadow:0 0 0 3px rgba(90,15,30,.14)}
+.btn{width:100%;min-height:54px;border:0;border-radius:99px;background:linear-gradient(180deg,#6d1626,#4c0c1a);color:#fff;font:600 16px Inter,sans-serif;cursor:pointer;margin-top:16px;box-shadow:0 12px 24px rgba(90,15,30,.25)}
+.btn:active{transform:scale(.98)}.btn.ghost{background:rgba(255,255,255,.65);color:#5a0f1e;box-shadow:none;border:1px solid #e3cfc4}
+.err{color:#a11;min-height:20px;font-size:14px;text-align:center;margin:10px 0 0}
+.envelope{position:relative;height:190px;margin:8px auto 20px;max-width:340px;background:linear-gradient(160deg,#fff3d6,#ecd3a4);border-radius:18px;box-shadow:0 18px 35px rgba(90,15,30,.2);overflow:hidden}
+.envelope:before{content:"";position:absolute;inset:0;background:linear-gradient(28deg,transparent 49.6%,rgba(138,100,32,.35) 50%,transparent 50.4%),linear-gradient(-28deg,transparent 49.6%,rgba(138,100,32,.35) 50%,transparent 50.4%)}
+.flap{position:absolute;left:0;right:0;top:0;height:52%;background:linear-gradient(180deg,#f7e3b8,#e8c98d);clip-path:polygon(0 0,100% 0,50% 100%)}
+.seal{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9b2a40,#5a0f1e 65%);color:#e8c678;display:grid;place-items:center;font-size:26px;box-shadow:0 8px 18px rgba(90,15,30,.35);z-index:2}
+.hidden{display:none!important}.shake{animation:shake .45s}@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.cake-wrap{text-align:center;padding-top:8px}.cake{position:relative;width:280px;height:260px;margin:34px auto 6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tier{position:absolute;left:50%;transform:translateX(-50%);border-radius:18px 18px 12px 12px;box-shadow:inset 0 -14px 0 rgba(90,15,30,.12),0 12px 24px rgba(90,15,30,.16)}
+.t1{bottom:18px;width:270px;height:76px;background:linear-gradient(180deg,#7a1c30,#5a0f1e)}
+.t2{bottom:88px;width:214px;height:68px;background:linear-gradient(180deg,#fff6e3,#f0d9ae)}
+.t3{bottom:150px;width:156px;height:62px;background:linear-gradient(180deg,#a83a52,#7a1c30)}
+.icing{position:absolute;top:0;left:0;right:0;height:20px;border-radius:18px 18px 50% 50%;background:rgba(255,253,248,.92)}
+.plate{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:300px;height:18px;border-radius:50%;background:#e8c678;box-shadow:0 8px 16px rgba(90,15,30,.2)}
+.candle{position:absolute;bottom:208px;width:12px;height:44px;border-radius:6px;background:repeating-linear-gradient(45deg,#fff 0 6px,#c69c4a 6px 12px);z-index:3}
+.flame{position:absolute;left:50%;top:-24px;width:18px;height:26px;transform:translateX(-50%);background:radial-gradient(circle at 50% 75%,#fff7c2 0 22%,#ffb52e 48%,#f06423 78%);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;animation:flick .55s infinite alternate ease-in-out;filter:drop-shadow(0 0 14px rgba(255,170,40,.9))}
+@keyframes flick{from{transform:translateX(-54%) rotate(-4deg) scale(.94)}to{transform:translateX(-46%) rotate(4deg) scale(1.06)}}
+.blown .flame{display:none}.smoke{display:none;position:absolute;left:50%;top:-30px;color:#999;font-size:20px;transform:translateX(-50%)}.blown .smoke{display:block;animation:rise 1.4s forwards}@keyframes rise{to{transform:translate(-30%,-34px);opacity:0}}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}.confetti i{position:absolute;top:-20px;width:9px;height:15px;animation:fall 2.8s ease-in forwards}@keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:.2}}
+.paper{background:#fffdf8;border-radius:8px;padding:30px 24px;box-shadow:0 18px 45px rgba(90,15,30,.16);font-family:"Playfair Display",serif;font-size:18px;line-height:1.72;white-space:pre-wrap}
+.paper p{margin:0 0 18px}.paper p:first-child{font-size:27px;font-weight:700;color:#5a0f1e}
+.book{background:linear-gradient(90deg,#4c0c1a,#6d1626 12%,#fff8ea 13%,#fffdf8 50%,#f7ecd8);border-radius:14px;padding:16px 16px 16px 34px;box-shadow:0 22px 50px rgba(90,15,30,.25)}
+.spread{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+.photo{border-radius:8px;overflow:hidden;background:#eee;min-height:300px;display:flex}.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.note-page{display:flex;flex-direction:column;justify-content:center;padding:10px 4px;text-align:center}
+.note-page .n{font-family:Caveat,cursive;font-size:31px;line-height:1.25;color:#5a0f1e}
+.count{text-align:center;color:#8a6420;font-weight:700;letter-spacing:.14em;margin:16px 0 4px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:430px){h1{font-size:36px}.spread{grid-template-columns:1fr}.photo{min-height:0;aspect-ratio:4/5}.note-page{min-height:110px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<main class="wrap">
+<section id="s1">
+<p class="eyebrow">Birthdays · A surprise for you</p>
+<h1>Something arrived<br>in the post.</h1>
+<p class="sub">A locked birthday letter is waiting.<br>Enter your name to break the seal.</p>
+<div class="card" id="lock-card">
+<div class="envelope" aria-hidden="true"><div class="flap"></div><div class="seal">✦</div></div>
+<label for="name">Your name</label>
+<input id="name" autocomplete="name" placeholder="Your name">
+<p class="err" id="err" role="alert"></p>
+<button class="btn" id="unlock">Break the seal</button>
+</div><div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
+</section>
+
+<section id="s2" class="hidden">
+<p class="eyebrow">Step · Cake</p>
+<h1>Make a wish,<br>Kareem.</h1>
+<p class="sub">Close your eyes, make it a good one —<br>then tap the cake to blow out the candles.</p>
+<div class="card cake-wrap">
+<div class="cake" id="cake" role="button" tabindex="0" aria-label="Tap to blow out the birthday candles">
+<div class="plate"></div><div class="tier t1"><div class="icing"></div></div><div class="tier t2"><div class="icing"></div></div><div class="tier t3"><div class="icing"></div></div>
+<div class="candle" style="left:88px"><span class="flame"></span><span class="smoke">∿</span></div>
+<div class="candle" style="left:134px"><span class="flame"></span><span class="smoke">∿</span></div>
+<div class="candle" style="left:180px"><span class="flame"></span><span class="smoke">∿</span></div>
+</div>
+<p class="sub" id="wish-msg" style="margin:8px 0 0">The candles are lit for you.</p>
+<button class="btn hidden" id="to-letter">Open your birthday letter</button>
+</div><div class="dots"><i></i><i class="on"></i><i></i><i></i></div>
+</section>
+
+<section id="s3" class="hidden">
+<p class="eyebrow">Your birthday letter</p>
+<h1>For Kareem</h1>
+<div class="paper" id="letter"></div>
+<button class="btn" id="to-book">Open the photo book</button>
+<div class="dots"><i></i><i></i><i class="on"></i><i></i></div>
+</section>
+
+<section id="s4" class="hidden">
+<p class="eyebrow">Memory book</p>
+<h1>Us, in pictures.</h1>
+<p class="sub">Swipe, or tap next, to flip each page.</p>
+<div class="book" id="book"><div class="spread">
+<div class="photo"><img id="photo" alt="Birthday memory photo"></div>
+<div class="note-page"><div class="n" id="note"></div></div>
+</div></div>
+<p class="count" id="count"></p>
+<div class="row"><button class="btn ghost" id="prev">← Previous</button><button class="btn" id="next">Next page →</button></div>
+<button class="btn ghost hidden" id="replay">Seal it back · Replay</button>
+<div class="dots"><i></i><i></i><i></i><i class="on"></i></div>
+</section>
+</main>
+<script src="/birthday-16453a27dc98896a.js" defer></script>
+</body></html>
