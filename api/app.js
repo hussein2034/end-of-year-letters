@@ -673,6 +673,19 @@ async function recordGeo(kind, req) {
     await store.putJSON(path, cur);
   } catch (e) { console.error('geo aggregate failed', e && e.message); }
 }
+
+// Admin scans fetch many small documents; bound concurrency so Supabase
+// RPC is not flooded (unbounded Promise.all made Admin hang as data grew),
+// and cache the combined overview briefly per warm instance.
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) { const j = i++; out[j] = await fn(items[j]); }
+  }));
+  return out;
+}
+let adminOverviewCache = { at: 0, data: null };
+
 function topGeo(doc) {
   const top = obj => Object.entries(obj || {}).sort((a, b) => b[1] - a[1])
     .slice(0, 10).map(([name, count]) => ({ name, count }));
@@ -1747,6 +1760,52 @@ module.exports = async (req, res) => {
         return send(res, 503, { error: 'Legacy Blob storage is unavailable.',
           code: 'BLOB_UNAVAILABLE', detail: String(e && e.message || e).slice(0, 500) });
       }
+    }
+    if (route === 'admin/overview') {
+      const u = await currentUser(req);
+      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
+      if (adminOverviewCache.data && Date.now() - adminOverviewCache.at < 60000)
+        return send(res, 200, adminOverviewCache.data);
+      const [visitPaths, userPaths, letterPaths, reportPaths, unamePaths, profPaths] =
+        await Promise.all(['stats/visits/','users/','letters/','reports/','usernames/','profiles/']
+          .map(x => store.list(x)));
+      const [visitDocs, userDocs, letterDocs, reportDocs, profDocs, geoVisitors, geoAccounts] =
+        await Promise.all([
+          mapLimit(visitPaths, 20, x => store.getJSON(x)),
+          mapLimit(userPaths, 20, x => store.getJSON(x)),
+          mapLimit(letterPaths, 20, x => store.getJSON(x)),
+          mapLimit(reportPaths, 20, x => store.getJSON(x)),
+          mapLimit(profPaths, 20, x => store.getJSON(x)),
+          store.getJSON('stats/geo/visitors.json'),
+          store.getJSON('stats/geo/accounts.json')]);
+      const byDay = {}; let visits = 0;
+      for (const v of visitDocs) if (v && v.day) { byDay[v.day] = v.count || 0; visits += v.count || 0; }
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
+      let letters = 0, draft = 0, published = 0, opened = 0, photos = 0; const counts = {};
+      for (const l of letterDocs) { if (!l) continue;
+        letters++; photos += (l.photos || []).length;
+        if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
+        if (l.ownerId) { const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
+          c.letters++; if (isPublished(l)) c.published++; if (l.openedAt) c.opened++; } }
+      let profilesWithUsername = 0, publicProfiles = 0;
+      for (const pr of profDocs) { if (!pr) continue;
+        if (pr.username) profilesWithUsername++;
+        if (pr.visibility === 'public') publicProfiles++; }
+      const accounts = userDocs.filter(a => a && a.email).map(a => {
+        const c = counts[a.id] || { letters: 0, published: 0, opened: 0 };
+        return { name: a.displayName || null, email: a.email, joinedAt: a.createdAt || null,
+          lastActiveAt: a.lastActiveAt || null, letters: c.letters, published: c.published, opened: c.opened };
+      }).sort((x, y) => (y.joinedAt || 0) - (x.joinedAt || 0));
+      const data = { stats: { visits, visitsToday: byDay[today] || 0,
+          visitsLast7Days: Object.entries(byDay).sort().slice(-7).map(([day, count]) => ({ day, count })),
+          users: userPaths.length, letters, draft, published, opened, photos,
+          reports: reportPaths.length,
+          usernames: { registered: unamePaths.length, profiles: profPaths.length, profilesWithUsername, publicProfiles },
+          locations: { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) } },
+        accounts,
+        reports: reportDocs.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt) };
+      adminOverviewCache = { at: Date.now(), data };
+      return send(res, 200, data);
     }
     if (route === 'admin/stats') {
       const u = await currentUser(req);

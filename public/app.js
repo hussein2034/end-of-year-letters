@@ -50,7 +50,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261228w';
+const PLUS_V='20261229a';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -1030,8 +1030,7 @@ async function admin() {
   const seq = routeSeq;
   skeleton('grid','profile');
   try {
-    const [{ stats }, { accounts }, { reports }] = await Promise.all(
-      [api('admin/stats'), api('admin/accounts'), api('admin/reports')]);
+    const { stats, accounts, reports } = await api('admin/overview');
     if (seq !== routeSeq) return;
     const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined,
       { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
