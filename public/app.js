@@ -50,7 +50,7 @@ function loadOpeningAssets(){
 /* Contact Developer — direct WhatsApp + Gmail, shown on Home, Login, Signup, Profile */
 /* Lazy enhancement modules (username/direct/nav physics/memory book):
    never loaded on the visitor landing path, so boot stays light. */
-const PLUS_V='20261229a';
+const PLUS_V='20261229b';
 let plusPromise=null, bookPromise=null;
 function loadPlus(){
   if(window.LettersPlus) return Promise.resolve(window.LettersPlus);
@@ -1026,11 +1026,12 @@ function privacy() {
 
 /* admin stats + accounts + reports (counts and account details only,
    never letter content, recipient or password) */
-async function admin() {
+async function admin(forceRefresh) {
   const seq = routeSeq;
-  skeleton('grid','profile');
+  if (!forceRefresh) skeleton('grid','profile');
   try {
-    const { stats, accounts, reports } = await api('admin/overview');
+    const overview = await api(forceRefresh ? 'admin/overview?refresh=1' : 'admin/overview');
+    const { stats, accounts, reports } = overview;
     if (seq !== routeSeq) return;
     const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined,
       { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -1074,6 +1075,7 @@ async function admin() {
       <strong>${new Date(r.createdAt).toLocaleString()}</strong><p>${esc(r.reason)}</p>
       <p class="note">Letter ${esc(r.letterId)}</p></div>`).join('') : '<p class="sub">No reports. 🎉</p>'}
       <a class="btn ghost" href="#/dashboard">Back</a></div>`;
+    if (overview.stale && !forceRefresh) setTimeout(() => { if (seq === routeSeq) admin(true).catch(() => {}); }, 300);
     const csvBtn = document.getElementById('downloadAccountsCsv');
     if (csvBtn) csvBtn.onclick = () => {
       // Client-side from the admin-gated accounts data above: no letter

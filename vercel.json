@@ -90,5 +90,10 @@
       "path": "/api/cron/cleanup-photos",
       "schedule": "7 3 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/app.js": {
+      "maxDuration": 60
+    }
+  }
 }

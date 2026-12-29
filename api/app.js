@@ -1764,47 +1764,70 @@ module.exports = async (req, res) => {
     if (route === 'admin/overview') {
       const u = await currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
-      if (adminOverviewCache.data && Date.now() - adminOverviewCache.at < 60000)
-        return send(res, 200, adminOverviewCache.data);
+      const force = url.searchParams.get('refresh') === '1';
+      // Persistent cache in the store itself: a cold instance previously
+      // had to re-scan ~900 documents (one RPC each) before Admin could
+      // render, and any single RPC failure failed the whole page. Serve
+      // the cached overview instantly, refresh in the background call.
+      const CACHE_PATH = 'stats/admin-overview-cache.json';
+      if (!force) {
+        if (adminOverviewCache.data && Date.now() - adminOverviewCache.at < 60000)
+          return send(res, 200, adminOverviewCache.data);
+        const cached = await store.getJSON(CACHE_PATH).catch(() => null);
+        if (cached && cached.stats && Array.isArray(cached.accounts)) {
+          const stale = !cached.generatedAt || Date.now() - cached.generatedAt > 5 * 60e3;
+          const data = { ...cached, stale };
+          adminOverviewCache = { at: Date.now(), data };
+          return send(res, 200, data);
+        }
+      }
       const [visitPaths, userPaths, letterPaths, reportPaths, unamePaths, profPaths] =
         await Promise.all(['stats/visits/','users/','letters/','reports/','usernames/','profiles/']
           .map(x => store.list(x)));
-      const [visitDocs, userDocs, letterDocs, reportDocs, profDocs, geoVisitors, geoAccounts] =
-        await Promise.all([
-          mapLimit(visitPaths, 20, x => store.getJSON(x)),
-          mapLimit(userPaths, 20, x => store.getJSON(x)),
-          mapLimit(letterPaths, 20, x => store.getJSON(x)),
-          mapLimit(reportPaths, 20, x => store.getJSON(x)),
-          mapLimit(profPaths, 20, x => store.getJSON(x)),
-          store.getJSON('stats/geo/visitors.json'),
-          store.getJSON('stats/geo/accounts.json')]);
+      // One bounded pool across ALL collections (was 20 per collection =
+      // ~100 concurrent RPCs), retry once, tolerate individual failures.
+      const safeGet = async x => { try { return await store.getJSON(x); }
+        catch (e) { try { return await store.getJSON(x); } catch (e2) { return null; } } };
+      const groups = { visits: visitPaths, users: userPaths, letters: letterPaths,
+        reports: reportPaths, profiles: profPaths };
+      const jobs = Object.entries(groups).flatMap(([k, paths]) => paths.map(x => [k, x]));
+      const fetched = await mapLimit(jobs, 30, ([k, x]) => safeGet(x));
+      const docs = { visits: [], users: [], letters: [], reports: [], profiles: [] };
+      let missing = 0;
+      jobs.forEach(([k], i) => { if (fetched[i]) docs[k].push(fetched[i]); else missing++; });
+      const [geoVisitors, geoAccounts] = await Promise.all([
+        store.getJSON('stats/geo/visitors.json').catch(() => null),
+        store.getJSON('stats/geo/accounts.json').catch(() => null)]);
       const byDay = {}; let visits = 0;
-      for (const v of visitDocs) if (v && v.day) { byDay[v.day] = v.count || 0; visits += v.count || 0; }
+      for (const v of docs.visits) if (v && v.day) { byDay[v.day] = v.count || 0; visits += v.count || 0; }
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
       let letters = 0, draft = 0, published = 0, opened = 0, photos = 0; const counts = {};
-      for (const l of letterDocs) { if (!l) continue;
+      for (const l of docs.letters) { if (!l) continue;
         letters++; photos += (l.photos || []).length;
         if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
         if (l.ownerId) { const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
           c.letters++; if (isPublished(l)) c.published++; if (l.openedAt) c.opened++; } }
       let profilesWithUsername = 0, publicProfiles = 0;
-      for (const pr of profDocs) { if (!pr) continue;
+      for (const pr of docs.profiles) { if (!pr) continue;
         if (pr.username) profilesWithUsername++;
         if (pr.visibility === 'public') publicProfiles++; }
-      const accounts = userDocs.filter(a => a && a.email).map(a => {
+      const accounts = docs.users.filter(a => a && a.email).map(a => {
         const c = counts[a.id] || { letters: 0, published: 0, opened: 0 };
         return { name: a.displayName || null, email: a.email, joinedAt: a.createdAt || null,
           lastActiveAt: a.lastActiveAt || null, letters: c.letters, published: c.published, opened: c.opened };
       }).sort((x, y) => (y.joinedAt || 0) - (x.joinedAt || 0));
-      const data = { stats: { visits, visitsToday: byDay[today] || 0,
+      const data = { generatedAt: Date.now(), stale: false, missing,
+        stats: { visits, visitsToday: byDay[today] || 0,
           visitsLast7Days: Object.entries(byDay).sort().slice(-7).map(([day, count]) => ({ day, count })),
           users: userPaths.length, letters, draft, published, opened, photos,
           reports: reportPaths.length,
           usernames: { registered: unamePaths.length, profiles: profPaths.length, profilesWithUsername, publicProfiles },
           locations: { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) } },
         accounts,
-        reports: reportDocs.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt) };
+        reports: docs.reports.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt) };
       adminOverviewCache = { at: Date.now(), data };
+      // Persist for cold instances; a cache-write failure must not fail Admin.
+      await store.putJSON(CACHE_PATH, data).catch(() => {});
       return send(res, 200, data);
     }
     if (route === 'admin/stats') {
