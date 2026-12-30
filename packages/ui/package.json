@@ -5,7 +5,8 @@
   "types": "index.tsx",
   "exports": {
     ".": "./index.tsx",
-    "./classes": "./classes.ts"
+    "./classes": "./classes.ts",
+    "./tokens": "./tokens.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

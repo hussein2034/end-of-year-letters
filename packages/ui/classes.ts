@@ -20,9 +20,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-burgundy text-white shadow-sm hover:bg-burgundy-dark active:bg-burgundy-dark',
-  secondary:
-    'border border-burgundy/25 bg-white/85 text-burgundy hover:border-burgundy/50 hover:bg-white',
+  primary: 'text-white bg-[linear-gradient(160deg,#6d1626,#4a0c1c)] shadow-[0_14px_30px_rgba(74,12,28,.28)] hover:bg-[linear-gradient(160deg,#7a1a2e,#560f22)] active:scale-[.98]',
+  secondary: 'border border-white/80 bg-[rgba(255,252,246,.5)] text-burgundy shadow-[0_8px_22px_rgba(122,74,40,.10)] backdrop-blur-[10px] hover:bg-[rgba(255,252,246,.75)]',
   ghost: 'bg-transparent text-burgundy hover:bg-burgundy/5',
   danger: 'bg-red-700 text-white shadow-sm hover:bg-red-800',
 };
@@ -55,3 +54,13 @@ export function buttonClassName({
     className,
   );
 }
+
+/* Dec-28 glass system (inventory exact values) */
+export const glassCardClass =
+  'rounded-[26px] border border-white/75 bg-[rgba(255,252,246,.55)] shadow-[0_16px_38px_rgba(122,74,40,.12),inset_0_1px_0_rgba(255,255,255,.85)] backdrop-blur-[14px] backdrop-saturate-150';
+export const glassPillClass =
+  'rounded-full border border-white/85 bg-[rgba(255,250,242,.62)] p-1.5 shadow-[0_18px_42px_rgba(122,74,40,.20),inset_0_1px_0_#fff] backdrop-blur-[16px] backdrop-saturate-[160%]';
+export const eyebrowClass = 'text-left text-[11px] font-bold uppercase tracking-[.22em] text-[#8a6a1f]';
+export const pageHClass =
+  'text-left font-serif text-[clamp(38px,10.5vw,54px)] font-bold leading-[1.08] text-[#2a1210]';
+export const subClass = 'text-left leading-[1.55] text-[#7c665e]';

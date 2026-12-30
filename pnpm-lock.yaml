@@ -66,6 +66,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@letters/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@supabase/ssr':
         specifier: ^0.5.0
         version: 0.5.2(@supabase/supabase-js@2.121.0)

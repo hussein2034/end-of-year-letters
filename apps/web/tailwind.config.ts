@@ -17,20 +17,20 @@ export default {
     extend: {
       colors: {
         burgundy: {
-          DEFAULT: '#6b1229',
-          dark: '#5a0f1e',
+          DEFAULT: '#5a0f1e',
+          dark: '#4a0c1c',
           deep: '#430b17',
           soft: '#8a2a44',
           tint: '#f7e3e8',
           mist: '#fbf0f2',
         },
         cream: {
-          DEFAULT: '#fff8e7',
+          DEFAULT: '#f8ecdc',
           deep: '#f7ecd2',
           paper: '#fffdf5',
         },
         gold: {
-          DEFAULT: '#c69c4a',
+          DEFAULT: '#8a6a1f',
           dark: '#a67f33',
           soft: '#e3c98c',
           tint: '#f6ecd4',
@@ -47,7 +47,7 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', "'Segoe UI'", 'sans-serif'],
-        serif: ['Georgia', "'Times New Roman'", 'serif'],
+        serif: ["'Playfair Display'", 'Georgia', 'serif'],
       },
       maxWidth: {
         shell: '80rem',

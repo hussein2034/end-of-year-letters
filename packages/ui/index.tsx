@@ -37,6 +37,13 @@ import {
 } from './classes';
 
 export { buttonClassName, cx, focusRingClass, type ButtonSize, type ButtonVariant };
+export const glassCardClass = _glass; export const eyebrowClass = _eyebrow;
+export { tokens } from './tokens';
+import { eyebrowClass as _eyebrow, glassCardClass as _glass, glassPillClass, pageHClass, subClass } from './classes';
+export { glassPillClass, pageHClass, subClass };
+export function Eyebrow({children,className=''}:{children:ReactNode;className?:string}){return <p className={`${_eyebrow} ${className}`}>{children}</p>;}
+export function GlassCard({children,className=''}:{children:ReactNode;className?:string}){return <div className={`${_glass} ${className}`}>{children}</div>;}
+export function Seal({size=76,label='L'}:{size?:number;label?:string}){return <span aria-hidden style={{width:size,height:size,fontSize:size*.4}} className="grid place-items-center rounded-full bg-[radial-gradient(circle_at_35%_28%,#8c2036,#4a0c1c_68%)] font-serif text-[#f6d9a8] shadow-[0_8px_18px_rgba(80,10,20,.4)]">{label}</span>;}
 
 /* ------------------------------------------------------------------ Button */
 
