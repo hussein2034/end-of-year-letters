@@ -1,0 +1,8 @@
+{
+  "name": "@letters/validation",
+  "private": true,
+  "main": "index.ts",
+  "dependencies": {
+    "zod": "^3.23.0"
+  }
+}

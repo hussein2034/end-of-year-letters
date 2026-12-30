@@ -1,0 +1,10 @@
+{
+  "name": "@letters/ui",
+  "private": true,
+  "main": "index.tsx",
+  "types": "index.tsx",
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "lucide-react": "^0.460.0"
+  }
+}

@@ -1,0 +1,5 @@
+project_id = "rzoykwptulywqejitjku"
+[api]
+enabled = true
+[auth]
+enable_signup = true

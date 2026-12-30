@@ -1,0 +1,5 @@
+# Feature inventory — preserve all
+Web: landing, signup/login/logout/change/forgot/reset/delete account, My Letters CRUD, publish/revoke link, link expiry, recipient open by name only (no PIN), opening styles wax/trifold/scroll/modern, up to 5 photos+notes, memory book, photos erased 24h after open (message stays), reply on same link -> sender inbox, report letter, AI draft 30 blendable tones (pick 1-4), username claim/search/profile/visibility, direct-to-username named/anonymous + opt-out + blocks, direct inbox accept/block/open, notifications + browser push opt-in (iPhone Add to Home Screen), business templates 10 free sends/month + dashboard, guide, welcome animation, glass nav Home/Letters/Create/Business/Profile, Birthdays Coming Soon locked (one-off Kareem page separate), Contact Developer, PWA install, analytics visits/locations aggregate.
+Admin: overview stats, accounts list + CSV export, reports, locations. Must read indexed views, paginated.
+Removed (do not re-add without approval): voice notes, scheduling, PIN, privacy section.
+Legacy links: /l/<token>, /#/l/<token>, /#/write etc must redirect/resolve; token hashes preserved in letter_links.

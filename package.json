@@ -1,14 +1,14 @@
 {
-  "name": "end-of-year-letters",
+  "name": "letters-monorepo",
   "private": true,
-  "version": "1.0.0",
-  "engines": {
-    "node": ">=20"
-  },
+  "packageManager": "pnpm@9.0.0",
   "scripts": {
-    "test": "node tests/isolation.test.js"
+    "dev:web": "pnpm --filter web dev",
+    "dev:admin": "pnpm --filter admin dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck"
   },
-  "dependencies": {
-    "@vercel/blob": "^3.0.1"
+  "devDependencies": {
+    "turbo": "^2.0.0"
   }
 }

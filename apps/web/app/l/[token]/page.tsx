@@ -1,0 +1,1 @@
+export default async function Page({params}:{params:Promise<{token:string}>}){const{token}=await params;return <main className="mx-auto max-w-3xl px-6 py-12"><h1 className="text-3xl font-bold">A sealed letter for you</h1><p>Legacy link token preserved: {token.slice(0,6)}… Recipient name check happens server-side before content is sent.</p></main>}

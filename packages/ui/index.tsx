@@ -1,0 +1,6 @@
+"use client";
+import {useState} from 'react';
+import {Eye,EyeOff} from 'lucide-react';
+export function Button(p:React.ButtonHTMLAttributes<HTMLButtonElement>&{variant?:string}){const{variant='primary',className='',...r}=p;const styles:Record<string,string>={primary:'bg-burgundy text-white',secondary:'bg-white border',ghost:'bg-transparent'};return <button {...r} className={`rounded-full px-5 py-3 font-medium disabled:opacity-50 focus:outline-none focus:ring-2 ${styles[variant]||styles.primary} ${className}`}/>}
+export function PasswordField({label,...p}:{label:string}&React.InputHTMLAttributes<HTMLInputElement>){const[show,setShow]=useState(false);return <label className="block"><span className="text-sm">{label}</span><span className="relative block"><input {...p} type={show?'text':'password'} className="w-full rounded-xl border px-4 py-3 pr-12"/><button type="button" aria-label={show?'Hide password':'Show password'} onClick={()=>setShow(!show)} className="absolute right-3 top-3">{show?<EyeOff size={20}/>:<Eye size={20}/>}</button></span></label>}
+export function Card({children}:{children:React.ReactNode}){return <div className="rounded-2xl bg-white p-6 shadow-sm">{children}</div>}
