@@ -72,3 +72,30 @@ wrangler.jsonc without a scheduled handler would fail at runtime.
 7. Only then: data migration dry-run on a real export + reconciliation.
    Merge gate (docs/MERGE_GATE.md) stays closed until all of it passes
    and Hussein approves.
+
+## Preview deploy attempt — 2026-12-30 (revamp only)
+
+- Cloudflare account: browser sign-in via GitHub done, **email
+  verification still pending**. Browser sign-in does not authenticate the
+  Wrangler CLI on this machine: `wrangler whoami` → "You are not
+  authenticated. Please run `wrangler login`."
+- Verified locally with public vars only (no secrets): OpenNext Cloudflare
+  build succeeds for **both** `apps/web` (23 routes) and `apps/admin`;
+  `.open-next/worker.js` produced for each. Note: `pnpm` is not on PATH
+  here, so the build was run with a local shim delegating to npm; in CI /
+  a normal dev machine use real pnpm.
+- `wrangler deploy --temporary` (temporary preview account, no secrets)
+  was attempted for web and failed at the proof-of-work fetch
+  ("fetch failed", proxy environment) — no Worker was deployed.
+- To deploy real previews once email is verified, either:
+  1. Connect the GitHub repo in the Cloudflare dashboard (Workers Builds)
+     with root directories `apps/web` and `apps/admin`, build command
+     `pnpm install && pnpm --filter <app> exec opennextjs-cloudflare build`,
+     deploy command `pnpm --filter <app> exec wrangler deploy`, branch
+     `revamp` only; or
+  2. Run `wrangler login` on a machine with the verified account, then
+     `pnpm --filter web deploy` / `pnpm --filter admin deploy`.
+  Set the public vars from `wrangler.jsonc`; add server secrets via
+  Cloudflare secrets only (see table above). Schema migrations 001–004
+  are still unapplied, so previews will show the honest setup notice
+  until then. Main/production untouched; merge gate stays closed.
