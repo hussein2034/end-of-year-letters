@@ -46,10 +46,11 @@ const SECTIONS = [
 export default function GuidePage() {
   return (
     <PageShell
+      wide
       title="How Letters works"
       subtitle="Everything you need to send a sealed letter someone will remember."
     >
-      <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:gap-6 xl:grid-cols-3">
         {SECTIONS.map(({ icon: Icon, title, body }) => (
           <Card key={title}>
             <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
@@ -58,7 +59,7 @@ export default function GuidePage() {
             <p className="mt-2 text-sm leading-relaxed text-stone-600">{body}</p>
           </Card>
         ))}
-        <Card className="text-center">
+        <Card className="text-center md:col-span-2 xl:col-span-3">
           <p className="font-serif text-xl font-semibold text-burgundy-dark">
             Ready when you are.
           </p>

@@ -1,11 +1,14 @@
 import Link from 'next/link';
+import { Download, Search } from 'lucide-react';
+import { Button, Card, Field } from '@letters/ui';
+import { buttonClassName } from '@letters/ui/classes';
 import {
   AdminShell,
   EmptyState,
   ErrorNotice,
   Pagination,
   SetupNotice,
-  cardClass,
+  TableWrap,
   tableClass,
   tdClass,
   thClass,
@@ -61,32 +64,32 @@ export default async function AccountsPage({
 
   return (
     <AdminShell title="Accounts" email={ctx.email}>
-      <form method="get" className="mb-4 flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor="q">
-          Search accounts
-        </label>
-        <input
-          id="q"
-          name="q"
-          defaultValue={q}
-          placeholder="Search email, name or username"
-          className="min-w-64 flex-1 rounded-xl border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-burgundy sm:flex-none"
-        />
-        <button type="submit" className="rounded-xl bg-burgundy px-4 py-2 font-semibold text-white">
-          Search
-        </button>
-        {q ? (
-          <Link href="/accounts" className="text-sm font-medium text-burgundy underline">
-            Clear
-          </Link>
-        ) : null}
-        <a
-          href={exportHref}
-          className="ml-auto rounded-xl border border-burgundy px-4 py-2 text-sm font-semibold text-burgundy"
-        >
-          Export CSV{q ? ' (filtered)' : ''}
-        </a>
-      </form>
+      <Card padding="sm" className="mb-5">
+        <form method="get" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <Field
+            id="q"
+            name="q"
+            label="Search accounts"
+            type="search"
+            defaultValue={q}
+            placeholder="Email, name or username"
+            containerClassName="min-w-0 flex-1 sm:min-w-64 sm:max-w-md"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit">
+              <Search size={16} aria-hidden /> Search
+            </Button>
+            {q ? (
+              <Link href="/accounts" className={buttonClassName({ variant: 'ghost' })}>
+                Clear
+              </Link>
+            ) : null}
+          </div>
+          <a href={exportHref} className={buttonClassName({ variant: 'secondary', className: 'sm:ml-auto' })}>
+            <Download size={16} aria-hidden /> Export CSV{q ? ' (filtered)' : ''}
+          </a>
+        </form>
+      </Card>
 
       {error ? (
         isSchemaMissing(error) ? (
@@ -95,43 +98,53 @@ export default async function AccountsPage({
           <ErrorNotice message={error.message} />
         )
       ) : rows.length === 0 ? (
-        <EmptyState message={q ? `No accounts match “${q}”.` : 'No accounts yet.'} />
+        <EmptyState
+          title={q ? 'No matching accounts' : 'No accounts yet'}
+          message={q ? `No accounts match “${q}”. Try a different search.` : 'Registered accounts will appear here.'}
+          action={
+            q ? (
+              <Link href="/accounts" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>
+                Clear search
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
         <>
-          <p className="mb-2 text-sm text-neutral-600">
+          <p className="mb-2 text-sm text-stone-600">
             {(count ?? rows.length).toLocaleString()} account{(count ?? rows.length) === 1 ? '' : 's'}
             {q ? ` matching “${q}”` : ''} · {PAGE_SIZE} per page
           </p>
-          <div className={cardClass}>
+          <TableWrap label="Accounts">
             <table className={tableClass}>
               <thead>
-                <tr className="border-b">
-                  <th className={thClass}>Email</th>
-                  <th className={thClass}>Name</th>
-                  <th className={thClass}>Username</th>
-                  <th className={thClass}>Joined</th>
-                  <th className={thClass}>Last active</th>
-                  <th className={thClass}>Letters</th>
-                  <th className={thClass}>Published</th>
-                  <th className={thClass}>Opened</th>
+                <tr>
+                  <th scope="col" className={thClass}>Email</th>
+                  <th scope="col" className={thClass}>Name</th>
+                  <th scope="col" className={thClass}>Username</th>
+                  <th scope="col" className={thClass}>Joined</th>
+                  <th scope="col" className={thClass}>Last active</th>
+                  <th scope="col" className={`${thClass} text-right`}>Letters</th>
+                  <th scope="col" className={`${thClass} text-right`}>Published</th>
+                  <th scope="col" className={`${thClass} text-right`}>Opened</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((a) => (
-                  <tr key={a.id} className="border-b last:border-0">
-                    <td className={tdClass}>{a.email}</td>
+                  <tr key={a.id}>
+                    <td className={`${tdClass} break-all font-medium text-burgundy-dark`}>{a.email}</td>
                     <td className={tdClass}>{a.display_name ?? '—'}</td>
                     <td className={tdClass}>{a.username ? `@${a.username}` : '—'}</td>
-                    <td className={tdClass}>{formatDate(a.created_at)}</td>
-                    <td className={tdClass}>{formatDate(a.last_active_at)}</td>
-                    <td className={tdClass}>{Number(a.letters_total)}</td>
-                    <td className={tdClass}>{Number(a.letters_published)}</td>
-                    <td className={tdClass}>{Number(a.letters_opened)}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(a.created_at)}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(a.last_active_at)}</td>
+                    <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_total).toLocaleString()}</td>
+                    <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_published).toLocaleString()}</td>
+                    <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_opened).toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={page}
             pages={pages}

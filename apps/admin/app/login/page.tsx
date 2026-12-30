@@ -1,8 +1,9 @@
 'use client';
 
-import { Eye, EyeOff } from 'lucide-react';
 import { Suspense, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Mail } from 'lucide-react';
+import { Button, Card, Field, Notice, PasswordField, Skeleton } from '@letters/ui';
 import { createClient } from '@/lib/supabase/client';
 
 function safeNext(raw: string | null): string {
@@ -14,7 +15,6 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,72 +41,72 @@ function LoginForm() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-12">
-      <p className="text-xs font-semibold uppercase tracking-widest text-burgundy">End-of-Year Letters</p>
-      <h1 className="mt-1 text-3xl font-bold">Admin sign in</h1>
-      <p className="mt-2 text-sm text-neutral-600">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12">
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-burgundy text-gold shadow-sm">
+          <Mail size={20} aria-hidden />
+        </span>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-burgundy">End-of-Year Letters</p>
+      </div>
+      <h1 className="mt-4 font-serif text-4xl font-bold text-burgundy-dark">Admin sign in</h1>
+      <p className="mt-2 text-sm leading-6 text-stone-600">
         Access is verified on the server against the <code>user_roles</code> admin role after sign-in.
       </p>
-      <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-2xl bg-white p-6 shadow-sm">
-        <div>
-          <label htmlFor="email" className="mb-1 block text-sm font-medium">
-            Email
-          </label>
-          <input
+      <Card padding="lg" className="mt-6">
+        <form onSubmit={onSubmit} className="space-y-4">
+          <Field
             id="email"
+            label="Email"
             type="email"
             autoComplete="email"
             required
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl border border-neutral-300 px-3 py-2 outline-none focus:border-burgundy"
           />
-        </div>
-        <div>
-          <label htmlFor="password" className="mb-1 block text-sm font-medium">
-            Password
-          </label>
-          <div className="relative">
-            <input
-              id="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-neutral-300 px-3 py-2 pr-11 outline-none focus:border-burgundy"
-            />
-            <button
-              type="button"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showPassword}
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neutral-500 hover:text-burgundy"
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-        </div>
-        {error ? (
-          <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-900">
-            {error}
-          </p>
-        ) : null}
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-xl bg-burgundy px-4 py-2.5 font-semibold text-white disabled:opacity-60"
-        >
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
+          <PasswordField
+            id="password"
+            label="Password"
+            autoComplete="current-password"
+            required
+            placeholder="Your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {error ? (
+            <Notice kind="error" title="Sign-in failed">
+              {error}
+            </Notice>
+          ) : null}
+          <Button type="submit" size="lg" fullWidth loading={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </Button>
+        </form>
+      </Card>
+    </main>
+  );
+}
+
+function LoginFallback() {
+  return (
+    <main aria-busy="true" aria-label="Loading sign-in form" className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12">
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="mt-3 h-10 w-56" />
+      <div className="mt-6 space-y-4 rounded-3xl border border-[#ecdfc2] bg-white/85 p-6">
+        <Skeleton className="h-11 w-full" />
+        <Skeleton className="h-11 w-full" />
+        <Skeleton className="h-12 w-full rounded-full" />
+      </div>
+      <span className="sr-only" role="status">
+        Loading…
+      </span>
     </main>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<LoginFallback />}>
       <LoginForm />
     </Suspense>
   );

@@ -92,7 +92,7 @@ function SignupForm() {
 
 export default function SignupPage() {
   return (
-    <PageShell title="Create your account" subtitle="Free. Claim a username and start sending sealed letters.">
+    <PageShell size="narrow" title="Create your account" subtitle="Free. Claim a username and start sending sealed letters.">
       <Suspense fallback={<Spinner />}>
         <SignupForm />
       </Suspense>

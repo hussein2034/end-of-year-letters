@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Ban, MailOpen, MessageCircleReply, PenLine } from 'lucide-react';
 import {
-  Button, Card, EmptyState, LinkButton, Notice, PageShell, SetupNotice, Spinner,
+  Badge, Button, Card, EmptyState, LinkButton, Notice, PageShell, SetupNotice, Spinner, Tabs,
 } from '@/components/ui';
 import OpeningReveal from '@/components/OpeningReveal';
 import { useAuth } from '@/components/useAuth';
@@ -199,32 +199,21 @@ export default function InboxPage() {
   const pendingCount = deliveries.filter((d) => d.state === 'pending').length;
 
   return (
-    <PageShell title="Inbox" subtitle="Letters sent direct to you, and replies to letters you sent.">
+    <PageShell wide title="Inbox" subtitle="Letters sent direct to you, and replies to letters you sent.">
       <div className="space-y-4">
         {setupPending || setup ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
         {notice ? <Notice kind="success">{notice}</Notice> : null}
 
-        <div className="flex gap-2" role="tablist" aria-label="Inbox sections">
-          <button
-            type="button" role="tab" aria-selected={tab === 'direct'}
-            onClick={() => setTab('direct')}
-            className={`rounded-full border px-4 py-2 text-sm font-semibold ${
-              tab === 'direct' ? 'border-burgundy bg-burgundy text-white' : 'border-burgundy/25 bg-white/80 text-burgundy'
-            }`}
-          >
-            Direct letters{pendingCount ? ` (${pendingCount} new)` : ''}
-          </button>
-          <button
-            type="button" role="tab" aria-selected={tab === 'replies'}
-            onClick={() => setTab('replies')}
-            className={`rounded-full border px-4 py-2 text-sm font-semibold ${
-              tab === 'replies' ? 'border-burgundy bg-burgundy text-white' : 'border-burgundy/25 bg-white/80 text-burgundy'
-            }`}
-          >
-            Replies{replies.length ? ` (${replies.length})` : ''}
-          </button>
-        </div>
+        <Tabs
+          ariaLabel="Inbox sections"
+          value={tab}
+          onChange={(id) => setTab(id as typeof tab)}
+          items={[
+            { id: 'direct', label: 'Direct letters', badge: pendingCount ? `${pendingCount} new` : undefined },
+            { id: 'replies', label: 'Replies', badge: replies.length || undefined },
+          ]}
+        />
 
         {opened ? (
           <Card>
@@ -273,7 +262,7 @@ export default function InboxPage() {
               action={<LinkButton href="/profile">Go to Profile</LinkButton>}
             />
           ) : (
-            <div className="space-y-3">
+            <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
               {deliveries.map((d) => (
                 <Card key={d.id}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -289,14 +278,13 @@ export default function InboxPage() {
                         {d.opened_at ? ` · opened ${fmtDateTime(d.opened_at)}` : ''}
                       </p>
                     </div>
-                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${
-                      d.state === 'pending' ? 'bg-gold/25 text-burgundy-dark'
-                        : d.state === 'blocked' ? 'bg-red-100 text-red-800'
-                          : d.state === 'opened' ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-stone-200 text-stone-700'
-                    }`}>
+                    <Badge variant={
+                      d.state === 'pending' ? 'gold'
+                        : d.state === 'blocked' ? 'danger'
+                          : d.state === 'opened' ? 'success' : 'neutral'
+                    }>
                       {d.state}
-                    </span>
+                    </Badge>
                   </div>
                   {d.state !== 'blocked' ? (
                     <div className="mt-4 flex flex-wrap gap-2">
@@ -322,9 +310,9 @@ export default function InboxPage() {
             </div>
           )
         ) : (
-          <div className="space-y-3">
+          <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
             {repliesSetup ? (
-              <Notice kind="warn">
+              <Notice kind="warn" className="lg:col-span-2">
                 Replies cannot be read yet: the replies table has no owner-read policy in the
                 current migration. Replies sent on your letter links are stored safely and will
                 appear here once the policy/RPC migration lands.
@@ -332,6 +320,7 @@ export default function InboxPage() {
             ) : null}
             {replies.length === 0 && !repliesSetup ? (
               <EmptyState
+                className="lg:col-span-2"
                 title="No replies yet"
                 body="When someone replies on your letter link, their reply shows up here."
                 action={<LinkButton href="/write"><PenLine size={16} /> Write a letter</LinkButton>}

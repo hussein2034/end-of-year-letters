@@ -1,11 +1,13 @@
 import Link from 'next/link';
+import { Badge, Button, type BadgeTone } from '@letters/ui';
+import { cx, focusRingClass } from '@letters/ui/classes';
 import {
   AdminShell,
   EmptyState,
   ErrorNotice,
   Pagination,
   SetupNotice,
-  cardClass,
+  TableWrap,
   tableClass,
   tdClass,
   thClass,
@@ -17,6 +19,12 @@ import { updateReportStatus } from './actions';
 export const dynamic = 'force-dynamic';
 
 const STATUSES = ['open', 'resolved', 'dismissed', 'all'] as const;
+
+const STATUS_TONES: Record<string, BadgeTone> = {
+  open: 'warn',
+  resolved: 'success',
+  dismissed: 'neutral',
+};
 
 interface ReportRow {
   id: string;
@@ -70,15 +78,19 @@ export default async function ReportsPage({
 
   return (
     <AdminShell title="Reports" email={ctx.email}>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter reports by status">
         {STATUSES.map((s) => (
           <Link
             key={s}
             href={`/reports?status=${s}`}
             aria-current={s === status ? 'page' : undefined}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium capitalize ${
-              s === status ? 'bg-burgundy text-white' : 'border border-[#e0d2ae] bg-white'
-            }`}
+            className={cx(
+              'rounded-full px-4 py-2 text-sm font-medium capitalize transition-colors',
+              focusRingClass,
+              s === status
+                ? 'bg-burgundy text-white shadow-sm'
+                : 'border border-[#e0d2ae] bg-white/85 text-stone-700 hover:border-burgundy/50 hover:text-burgundy',
+            )}
           >
             {s}
           </Link>
@@ -92,69 +104,78 @@ export default async function ReportsPage({
           <ErrorNotice message={error.message} />
         )
       ) : rows.length === 0 ? (
-        <EmptyState message={`No ${status === 'all' ? '' : status + ' '}reports.`} />
+        <EmptyState
+          title={`No ${status === 'all' ? '' : status + ' '}reports`}
+          message={
+            status === 'open'
+              ? 'Nothing is waiting for review. New reports will appear here.'
+              : 'Reports in this state will appear here.'
+          }
+        />
       ) : (
         <>
-          <p className="mb-2 text-sm text-neutral-600">{(count ?? rows.length).toLocaleString()} report(s)</p>
-          <div className={cardClass}>
+          <p className="mb-2 text-sm text-stone-600">{(count ?? rows.length).toLocaleString()} report(s)</p>
+          <TableWrap label="Reports">
             <table className={tableClass}>
               <thead>
-                <tr className="border-b">
-                  <th className={thClass}>Reported</th>
-                  <th className={thClass}>Reason</th>
-                  <th className={thClass}>Letter</th>
-                  <th className={thClass}>Status</th>
-                  <th className={thClass}>Action</th>
+                <tr>
+                  <th scope="col" className={thClass}>Reported</th>
+                  <th scope="col" className={thClass}>Reason</th>
+                  <th scope="col" className={thClass}>Letter</th>
+                  <th scope="col" className={thClass}>Status</th>
+                  <th scope="col" className={thClass}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => {
                   const letter = r.letter_id ? lettersById.get(r.letter_id) : undefined;
                   return (
-                    <tr key={r.id} className="border-b last:border-0">
-                      <td className={tdClass}>{formatDate(r.created_at)}</td>
-                      <td className={`${tdClass} max-w-xs`}>{r.reason ?? '—'}</td>
+                    <tr key={r.id}>
+                      <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(r.created_at)}</td>
+                      <td className={`${tdClass} max-w-xs break-words`}>{r.reason ?? '—'}</td>
                       <td className={tdClass}>
                         {letter ? (
                           <>
-                            To {letter.recipient_name} · {letter.status}
-                            <span className="block font-mono text-xs text-neutral-500">{r.letter_id}</span>
+                            <span className="font-medium text-burgundy-dark">To {letter.recipient_name}</span>{' '}
+                            <Badge tone="neutral">{letter.status}</Badge>
+                            <span className="block break-all font-mono text-xs text-stone-500">{r.letter_id}</span>
                           </>
                         ) : (
-                          <span className="text-neutral-500">{r.legacy_id ?? r.letter_id ?? 'Letter deleted'}</span>
+                          <span className="break-all text-stone-500">{r.legacy_id ?? r.letter_id ?? 'Letter deleted'}</span>
                         )}
                       </td>
-                      <td className={`${tdClass} capitalize`}>{r.status}</td>
+                      <td className={tdClass}>
+                        <Badge tone={STATUS_TONES[r.status] ?? 'neutral'} dot>
+                          {r.status}
+                        </Badge>
+                      </td>
                       <td className={tdClass}>
                         <div className="flex flex-wrap gap-2">
                           {r.status !== 'resolved' ? (
                             <form action={updateReportStatus}>
                               <input type="hidden" name="id" value={r.id} />
                               <input type="hidden" name="status" value="resolved" />
-                              <button type="submit" className="rounded-lg bg-burgundy px-3 py-1.5 text-xs font-semibold text-white">
+                              <Button type="submit" size="sm">
                                 Resolve
-                              </button>
+                              </Button>
                             </form>
                           ) : null}
                           {r.status !== 'dismissed' ? (
                             <form action={updateReportStatus}>
                               <input type="hidden" name="id" value={r.id} />
                               <input type="hidden" name="status" value="dismissed" />
-                              <button
-                                type="submit"
-                                className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-semibold"
-                              >
+                              <Button type="submit" size="sm" variant="secondary">
                                 Dismiss
-                              </button>
+                              </Button>
                             </form>
                           ) : null}
                           {r.status !== 'open' ? (
                             <form action={updateReportStatus}>
                               <input type="hidden" name="id" value={r.id} />
                               <input type="hidden" name="status" value="open" />
-                              <button type="submit" className="rounded-lg px-3 py-1.5 text-xs font-semibold text-burgundy underline">
+                              <Button type="submit" size="sm" variant="ghost">
                                 Reopen
-                              </button>
+                              </Button>
                             </form>
                           ) : null}
                         </div>
@@ -164,7 +185,7 @@ export default async function ReportsPage({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={page} pages={totalPages(count)} hrefFor={(p) => `/reports?status=${status}&page=${p}`} />
         </>
       )}

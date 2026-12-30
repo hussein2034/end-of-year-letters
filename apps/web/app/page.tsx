@@ -12,7 +12,7 @@ export default function Home() {
   const { user, loading } = useAuth(false);
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 pb-32 pt-10 sm:px-6">
+    <main id="main-content" className="mx-auto w-full max-w-6xl px-4 pb-32 pt-10 sm:px-6 lg:px-8 lg:pb-20 lg:pt-16 xl:max-w-7xl">
       <section className="text-center">
         <div className="rise mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-burgundy shadow-xl ring-4 ring-gold/50 float-seal">
           <span className="font-serif text-4xl font-bold text-cream">L</span>
@@ -20,7 +20,7 @@ export default function Home() {
         <p className="rise rise-1 text-sm font-semibold uppercase tracking-[0.3em] text-gold">
           End-of-Year Letters
         </p>
-        <h1 className="rise rise-2 mx-auto mt-3 max-w-2xl font-serif text-4xl font-bold leading-tight text-burgundy-dark sm:text-6xl">
+        <h1 className="rise rise-2 mx-auto mt-3 max-w-3xl font-serif text-4xl font-bold leading-tight text-burgundy-dark sm:text-6xl lg:text-7xl">
           Say it before the year ends.
         </h1>
         <p className="rise rise-3 mx-auto mt-4 max-w-xl text-lg text-stone-600">
@@ -46,7 +46,7 @@ export default function Home() {
         <p className="mt-3 text-xs text-stone-500">Free to send. No app needed for the person receiving it.</p>
       </section>
 
-      <section className="mt-14 grid gap-4 sm:grid-cols-3">
+      <section className="mt-14 grid gap-4 sm:grid-cols-3 lg:mt-20 lg:gap-6">
         {[
           {
             icon: PenLine, title: '1. Write & seal',
@@ -69,9 +69,9 @@ export default function Home() {
         ))}
       </section>
 
-      <section className="mt-10">
-        <h2 className="text-center font-serif text-2xl font-bold text-burgundy-dark">Four ways to open</h2>
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="mt-10 lg:mt-16">
+        <h2 className="text-center font-serif text-2xl font-bold text-burgundy-dark lg:text-3xl">Four ways to open</h2>
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:gap-5 lg:grid-cols-4">
           {OPENING_STYLES.map((s) => (
             <Link key={s.key} href={`/write?style=${s.key}`} className="group">
               <Card className="h-full text-center transition group-hover:-translate-y-0.5">
@@ -86,7 +86,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="mt-10 grid gap-4 sm:grid-cols-2">
+      <section className="mt-10 grid gap-4 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4 lg:gap-6">
         <Card>
           <Sparkles className="text-gold" size={24} />
           <h2 className="mt-2 font-serif text-xl font-semibold text-burgundy-dark">Stuck for words?</h2>

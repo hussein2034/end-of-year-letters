@@ -188,7 +188,7 @@ export default function BusinessPage() {
         {error ? <Notice kind="error">{error}</Notice> : null}
         {notice ? <Notice kind="success">{notice}</Notice> : null}
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-3 lg:gap-6">
           <Card className="py-4 text-center">
             <p className="font-serif text-3xl font-bold text-burgundy">
               {usage === null ? '—' : `${usage}/${BUSINESS_FREE_SENDS}`}
@@ -238,7 +238,7 @@ export default function BusinessPage() {
           <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
             <Briefcase size={20} className="text-gold" /> Send a customer letter
           </h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:gap-6">
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-burgundy-dark">Business name</span>
               <input className="field" value={businessName} maxLength={80}
@@ -284,7 +284,7 @@ export default function BusinessPage() {
               maxLength={20000} onChange={(e) => setMessage(e.target.value)} />
           </label>
 
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <div className="mt-5 grid gap-5 md:grid-cols-2 lg:gap-8">
             <div className="rounded-2xl border border-burgundy/10 bg-white/60 p-4">
               <h3 className="font-semibold text-burgundy-dark">Send by link</h3>
               <p className="mt-1 text-sm text-stone-600">

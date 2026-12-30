@@ -50,7 +50,7 @@ export default function ResetPage() {
   }
 
   return (
-    <PageShell title="Set a new password" subtitle="Choose something you will remember this time.">
+    <PageShell size="narrow" title="Set a new password" subtitle="Choose something you will remember this time.">
       {checking ? (
         <Spinner label="Verifying your reset link…" />
       ) : done ? (

@@ -22,6 +22,12 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@letters/ui": [
+        "../../packages/ui/index.tsx"
+      ],
+      "@letters/ui/classes": [
+        "../../packages/ui/classes.ts"
       ]
     },
     "allowJs": true,

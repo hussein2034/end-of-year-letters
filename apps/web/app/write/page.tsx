@@ -260,7 +260,7 @@ function WriteForm() {
 
             <div>
               <p className="mb-2 text-sm font-medium text-burgundy-dark">Opening style</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:gap-3">
                 {OPENING_STYLES.map((s) => (
                   <button
                     key={s.key} type="button" onClick={() => setStyle(s.key)}
@@ -400,7 +400,7 @@ function WriteForm() {
 
         <Card>
           <h2 className="font-serif text-xl font-semibold text-burgundy-dark">Send it</h2>
-          <div className="mt-4 grid gap-5 md:grid-cols-2">
+          <div className="mt-4 grid gap-5 md:grid-cols-2 lg:gap-8">
             <div className="rounded-2xl border border-burgundy/10 bg-white/60 p-4">
               <h3 className="font-semibold text-burgundy-dark">Publish a share link</h3>
               <p className="mt-1 text-sm text-stone-600">

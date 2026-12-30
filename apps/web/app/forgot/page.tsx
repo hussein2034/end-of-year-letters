@@ -29,7 +29,7 @@ export default function ForgotPage() {
   }
 
   return (
-    <PageShell title="Forgot your password?" subtitle="We will email you a link to set a new one.">
+    <PageShell size="narrow" title="Forgot your password?" subtitle="We will email you a link to set a new one.">
       <Card>
         {sent ? (
           <Notice kind="success">

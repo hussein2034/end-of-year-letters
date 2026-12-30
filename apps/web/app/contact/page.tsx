@@ -5,10 +5,11 @@ import { DEVELOPER_EMAIL, INSTAGRAM_HANDLE } from '@/lib/constants';
 export default function ContactPage() {
   return (
     <PageShell
+      wide
       title="Contact the developer"
       subtitle="Letters is built by Iconic Kreation. Real human, real replies."
     >
-      <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
         <Card>
           <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
             <Mail size={20} className="text-gold" /> Email
@@ -40,7 +41,7 @@ export default function ContactPage() {
             <Instagram size={16} /> @{INSTAGRAM_HANDLE}
           </a>
         </Card>
-        <Card className="text-center">
+        <Card className="text-center md:col-span-2">
           <MessageCircleHeart className="mx-auto text-gold" size={28} />
           <p className="mt-2 font-serif text-lg font-semibold text-burgundy-dark">
             Thank you for using Letters.

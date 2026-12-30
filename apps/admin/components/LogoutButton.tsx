@@ -2,15 +2,18 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { LogOut } from 'lucide-react';
+import { Button } from '@letters/ui';
 import { createClient } from '@/lib/supabase/client';
 
 export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
-    <button
-      type="button"
-      disabled={busy}
+    <Button
+      variant="secondary"
+      size="sm"
+      loading={busy}
       onClick={async () => {
         setBusy(true);
         try {
@@ -20,9 +23,9 @@ export function LogoutButton() {
           router.refresh();
         }
       }}
-      className="rounded-full border border-[#e0d2ae] bg-white px-4 py-1.5 text-sm font-medium disabled:opacity-60"
     >
+      {busy ? null : <LogOut size={15} aria-hidden />}
       {busy ? 'Signing out…' : 'Sign out'}
-    </button>
+    </Button>
   );
 }

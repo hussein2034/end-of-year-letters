@@ -2,7 +2,7 @@ import { LinkButton, PageShell } from '@/components/ui';
 
 export default function NotFound() {
   return (
-    <PageShell>
+    <PageShell size="narrow">
       <div className="py-16 text-center">
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-burgundy shadow-lg ring-4 ring-gold/50">
           <span className="font-serif text-3xl font-bold text-cream">L</span>

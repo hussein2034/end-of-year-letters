@@ -34,7 +34,7 @@ export default function PublicProfilePage() {
   if (loading) return <Spinner label="Finding this profile…" />;
 
   return (
-    <PageShell>
+    <PageShell size="narrow">
       {setup ? (
         <Notice kind="warn">
           Profiles cannot load yet — the new Letters database migration is still pending.

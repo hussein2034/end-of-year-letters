@@ -1,4 +1,68 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body{background:#fff8e7;color:#2b0a12;font-family:Inter,system-ui,sans-serif}
+
+/* Admin ground matches apps/web: cream with soft gold/burgundy washes. */
+:root {
+  --burgundy: #6b1229;
+  --burgundy-dark: #5a0f1e;
+  --cream: #fff8e7;
+  --gold: #c69c4a;
+}
+
+body {
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(198, 156, 74, 0.22), transparent 60%),
+    radial-gradient(900px 500px at -10% 15%, rgba(107, 18, 41, 0.12), transparent 55%),
+    var(--cream);
+  color: #2b0a12;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  min-height: 100dvh;
+}
+
+::selection {
+  background: rgba(198, 156, 74, 0.45);
+}
+
+/* Data tables (see tableClass in components/AdminShell.tsx): row rules and
+   hover live here so every admin table behaves the same without repeating
+   classes on each <tr>. The wrapper scrolls horizontally on small screens. */
+.admin-table thead th {
+  background: rgba(255, 248, 231, 0.85);
+  border-bottom: 1px solid #ecdfc2;
+  white-space: nowrap;
+}
+.admin-table tbody tr {
+  border-bottom: 1px solid #f3ead2;
+}
+.admin-table tbody tr:last-child {
+  border-bottom: 0;
+}
+.admin-table tbody tr:hover {
+  background: rgba(255, 248, 231, 0.65);
+}
+
+/* Thin gold scrollbar for horizontally scrolling table/nav regions. */
+.admin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(198, 156, 74, 0.7) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.admin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(198, 156, 74, 0.7);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

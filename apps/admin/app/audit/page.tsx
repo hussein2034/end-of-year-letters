@@ -1,10 +1,11 @@
+import { Badge } from '@letters/ui';
 import {
   AdminShell,
   EmptyState,
   ErrorNotice,
   Pagination,
   SetupNotice,
-  cardClass,
+  TableWrap,
   tableClass,
   tdClass,
   thClass,
@@ -61,34 +62,43 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           <ErrorNotice message={error.message} />
         )
       ) : rows.length === 0 ? (
-        <EmptyState message="No audit entries yet. Report moderation and other admin actions will appear here." />
+        <EmptyState
+          title="No audit entries yet"
+          message="Report moderation and other admin actions will appear here as they happen."
+        />
       ) : (
         <>
-          <p className="mb-2 text-sm text-neutral-600">{(count ?? rows.length).toLocaleString()} entr{(count ?? rows.length) === 1 ? 'y' : 'ies'}</p>
-          <div className={cardClass}>
+          <p className="mb-2 text-sm text-stone-600">{(count ?? rows.length).toLocaleString()} entr{(count ?? rows.length) === 1 ? 'y' : 'ies'}</p>
+          <TableWrap label="Audit log">
             <table className={tableClass}>
               <thead>
-                <tr className="border-b">
-                  <th className={thClass}>When</th>
-                  <th className={thClass}>Actor</th>
-                  <th className={thClass}>Action</th>
-                  <th className={thClass}>Target</th>
+                <tr>
+                  <th scope="col" className={thClass}>When</th>
+                  <th scope="col" className={thClass}>Actor</th>
+                  <th scope="col" className={thClass}>Action</th>
+                  <th scope="col" className={thClass}>Target</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0">
-                    <td className={tdClass}>{formatDate(r.created_at)}</td>
-                    <td className={tdClass}>{r.actor_id ? (actors.get(r.actor_id) ?? r.actor_id) : 'System'}</td>
-                    <td className={tdClass}>
-                      <code className="text-xs">{r.action}</code>
+                  <tr key={r.id}>
+                    <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(r.created_at)}</td>
+                    <td className={`${tdClass} break-all`}>
+                      {r.actor_id ? (
+                        (actors.get(r.actor_id) ?? r.actor_id)
+                      ) : (
+                        <Badge tone="gold">System</Badge>
+                      )}
                     </td>
-                    <td className={`${tdClass} font-mono text-xs`}>{r.target ?? '—'}</td>
+                    <td className={tdClass}>
+                      <code className="rounded-md bg-burgundy/5 px-1.5 py-0.5 font-mono text-xs text-burgundy">{r.action}</code>
+                    </td>
+                    <td className={`${tdClass} break-all font-mono text-xs text-stone-600`}>{r.target ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={page} pages={totalPages(count)} hrefFor={(p) => `/audit?page=${p}`} />
         </>
       )}

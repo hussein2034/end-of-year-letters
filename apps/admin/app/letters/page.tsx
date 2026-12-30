@@ -1,11 +1,14 @@
 import Link from 'next/link';
+import { Filter } from 'lucide-react';
+import { Badge, Button, Card, Field, Notice, SelectField, type BadgeTone } from '@letters/ui';
+import { buttonClassName } from '@letters/ui/classes';
 import {
   AdminShell,
   EmptyState,
   ErrorNotice,
   Pagination,
   SetupNotice,
-  cardClass,
+  TableWrap,
   tableClass,
   tdClass,
   thClass,
@@ -16,6 +19,13 @@ import { formatDate, pageRange, parsePage, sanitizeSearch, totalPages } from '@/
 export const dynamic = 'force-dynamic';
 
 const STATUSES = ['all', 'draft', 'published', 'revoked', 'archived'] as const;
+
+const STATUS_TONES: Record<string, BadgeTone> = {
+  draft: 'neutral',
+  published: 'success',
+  revoked: 'danger',
+  archived: 'gold',
+};
 
 interface LetterRow {
   id: string;
@@ -80,42 +90,39 @@ export default async function LettersPage({
 
   return (
     <AdminShell title="Letters" email={ctx.email}>
-      <form method="get" className="mb-4 flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor="q">
-          Search recipient name
-        </label>
-        <input
-          id="q"
-          name="q"
-          defaultValue={q}
-          placeholder="Search recipient name"
-          className="min-w-56 rounded-xl border border-neutral-300 bg-white px-3 py-2 outline-none focus:border-burgundy"
-        />
-        <label className="sr-only" htmlFor="status">
-          Status
-        </label>
-        <select
-          id="status"
-          name="status"
-          defaultValue={status}
-          className="rounded-xl border border-neutral-300 bg-white px-3 py-2 capitalize"
-        >
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        <button type="submit" className="rounded-xl bg-burgundy px-4 py-2 font-semibold text-white">
-          Filter
-        </button>
-        {q || status !== 'all' ? (
-          <Link href="/letters" className="text-sm font-medium text-burgundy underline">
-            Clear
-          </Link>
-        ) : null}
-      </form>
-      <p className="mb-3 text-sm text-neutral-600">Metadata only — letter message bodies are not shown here.</p>
+      <Card padding="sm" className="mb-5">
+        <form method="get" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <Field
+            id="q"
+            name="q"
+            label="Search recipient"
+            type="search"
+            defaultValue={q}
+            placeholder="Recipient name"
+            containerClassName="min-w-0 flex-1 sm:min-w-56 sm:max-w-sm"
+          />
+          <SelectField id="status" name="status" label="Status" defaultValue={status} containerClassName="sm:w-44">
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </SelectField>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit">
+              <Filter size={16} aria-hidden /> Filter
+            </Button>
+            {q || status !== 'all' ? (
+              <Link href="/letters" className={buttonClassName({ variant: 'ghost' })}>
+                Clear
+              </Link>
+            ) : null}
+          </div>
+        </form>
+      </Card>
+      <Notice kind="info" className="mb-5">
+        Metadata only — letter message bodies are not shown here.
+      </Notice>
 
       {error ? (
         isSchemaMissing(error) ? (
@@ -124,44 +131,66 @@ export default async function LettersPage({
           <ErrorNotice message={error.message} />
         )
       ) : rows.length === 0 ? (
-        <EmptyState message="No letters match this filter." />
+        <EmptyState
+          title="No letters found"
+          message="No letters match this filter. Try clearing the search or choosing another status."
+          action={
+            q || status !== 'all' ? (
+              <Link href="/letters" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>
+                Clear filter
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
         <>
-          <p className="mb-2 text-sm text-neutral-600">{(count ?? rows.length).toLocaleString()} letter(s)</p>
-          <div className={cardClass}>
+          <p className="mb-2 text-sm text-stone-600">{(count ?? rows.length).toLocaleString()} letter(s)</p>
+          <TableWrap label="Letters">
             <table className={tableClass}>
               <thead>
-                <tr className="border-b">
-                  <th className={thClass}>Recipient</th>
-                  <th className={thClass}>Owner</th>
-                  <th className={thClass}>Status</th>
-                  <th className={thClass}>Style</th>
-                  <th className={thClass}>Type</th>
-                  <th className={thClass}>Created</th>
-                  <th className={thClass}>Opened</th>
+                <tr>
+                  <th scope="col" className={thClass}>Recipient</th>
+                  <th scope="col" className={thClass}>Owner</th>
+                  <th scope="col" className={thClass}>Status</th>
+                  <th scope="col" className={thClass}>Style</th>
+                  <th scope="col" className={thClass}>Type</th>
+                  <th scope="col" className={thClass}>Created</th>
+                  <th scope="col" className={thClass}>Opened</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((l) => {
                   const owner = owners.get(l.owner_id);
                   return (
-                    <tr key={l.id} className="border-b last:border-0">
+                    <tr key={l.id}>
                       <td className={tdClass}>
-                        {l.recipient_name}
-                        <span className="block font-mono text-xs text-neutral-500">{l.legacy_id ?? l.id}</span>
+                        <span className="font-medium text-burgundy-dark">{l.recipient_name}</span>
+                        <span className="block break-all font-mono text-xs text-stone-500">{l.legacy_id ?? l.id}</span>
                       </td>
-                      <td className={tdClass}>{owner ? (owner.username ? `@${owner.username}` : owner.email) : l.owner_id}</td>
-                      <td className={`${tdClass} capitalize`}>{l.status}</td>
+                      <td className={`${tdClass} break-all`}>
+                        {owner ? (owner.username ? `@${owner.username}` : owner.email) : l.owner_id}
+                      </td>
+                      <td className={tdClass}>
+                        <Badge tone={STATUS_TONES[l.status] ?? 'neutral'} dot>
+                          {l.status}
+                        </Badge>
+                      </td>
                       <td className={`${tdClass} capitalize`}>{l.opening_style}</td>
-                      <td className={tdClass}>{l.is_business ? `Business${l.template_key ? ` · ${l.template_key}` : ''}` : 'Personal'}</td>
-                      <td className={tdClass}>{formatDate(l.created_at)}</td>
-                      <td className={tdClass}>{formatDate(l.opened_at)}</td>
+                      <td className={tdClass}>
+                        {l.is_business ? (
+                          <Badge tone="gold">Business{l.template_key ? ` · ${l.template_key}` : ''}</Badge>
+                        ) : (
+                          <Badge tone="burgundy">Personal</Badge>
+                        )}
+                      </td>
+                      <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(l.created_at)}</td>
+                      <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(l.opened_at)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={page} pages={totalPages(count)} hrefFor={hrefFor} />
         </>
       )}

@@ -6,7 +6,7 @@ import {
   PenLine, Inbox, Copy, Trash2, Pencil, Ban, RefreshCw, Eye, Clock3, Briefcase,
 } from 'lucide-react';
 import {
-  Button, Card, EmptyState, LinkButton, Notice, PageShell, SetupNotice, Spinner,
+  Badge, Button, Card, EmptyState, LinkButton, Notice, PageShell, SearchField, SetupNotice, Spinner,
 } from '@/components/ui';
 import { useAuth } from '@/components/useAuth';
 import { createClient } from '@/lib/supabase/client';
@@ -183,9 +183,11 @@ export default function LettersPage() {
             ))}
           </div>
         </div>
-        <input
-          className="field" placeholder="Search by recipient or words in the letter…"
+        <SearchField
+          label="Search your letters"
+          placeholder="Search by recipient or words in the letter…"
           value={search} onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch('')}
         />
 
         {fetching ? (
@@ -199,7 +201,7 @@ export default function LettersPage() {
             action={<LinkButton href="/write"><PenLine size={16} /> Write your first letter</LinkButton>}
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 lg:gap-6 xl:grid-cols-3">
             {visible.map((letter) => {
               const active = activeLinks(letter.id);
               const soonestExpiry = active
@@ -217,13 +219,12 @@ export default function LettersPage() {
                         {letter.is_business ? ' · business' : ''}
                       </p>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${
-                      letter.status === 'published' ? 'bg-emerald-100 text-emerald-800'
-                        : letter.status === 'revoked' ? 'bg-red-100 text-red-800'
-                          : 'bg-stone-200 text-stone-700'
-                    }`}>
+                    <Badge variant={
+                      letter.status === 'published' ? 'success'
+                        : letter.status === 'revoked' ? 'danger' : 'neutral'
+                    }>
                       {letter.status}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm text-stone-600">
                     {letter.message || '(empty draft)'}

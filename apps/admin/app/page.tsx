@@ -1,5 +1,17 @@
 import Link from 'next/link';
-import { AdminShell, EmptyState, ErrorNotice, SetupNotice, cardClass, tableClass, tdClass, thClass } from '@/components/AdminShell';
+import { Flag, Mail, MailOpen, MapPin, ScrollText, Send, Users } from 'lucide-react';
+import {
+  AdminShell,
+  EmptyState,
+  ErrorNotice,
+  SetupNotice,
+  StatCard,
+  TableWrap,
+  tableClass,
+  tdClass,
+  thClass,
+} from '@/components/AdminShell';
+import { buttonClassName } from '@letters/ui/classes';
 import { SETUP_MESSAGE, isSchemaMissing, requireAdminPage } from '@/lib/auth';
 import { formatDate } from '@/lib/pagination';
 
@@ -94,13 +106,31 @@ export default async function OverviewPage() {
 
   const cards = stats
     ? [
-        { label: 'Users', value: stats.users, href: '/accounts' },
-        { label: 'Letters', value: stats.letters, href: '/letters' },
-        { label: 'Published', value: stats.lettersPublished, href: '/letters?status=published' },
-        { label: 'Opened', value: stats.lettersOpened, href: '/letters' },
-        { label: 'Open reports', value: stats.reportsOpen, href: '/reports?status=open' },
-        { label: 'Reports (total)', value: stats.reportsTotal, href: '/reports' },
-        { label: 'Visits', value: stats.visits, href: '/locations' },
+        { label: 'Users', value: stats.users, href: '/accounts', icon: <Users size={16} aria-hidden />, hint: 'View accounts' },
+        { label: 'Letters', value: stats.letters, href: '/letters', icon: <Mail size={16} aria-hidden />, hint: 'All statuses' },
+        {
+          label: 'Published',
+          value: stats.lettersPublished,
+          href: '/letters?status=published',
+          icon: <Send size={16} aria-hidden />,
+          hint: 'Live letters',
+        },
+        { label: 'Opened', value: stats.lettersOpened, href: '/letters', icon: <MailOpen size={16} aria-hidden />, hint: 'Read by recipients' },
+        {
+          label: 'Open reports',
+          value: stats.reportsOpen,
+          href: '/reports?status=open',
+          icon: <Flag size={16} aria-hidden />,
+          hint: 'Needs review',
+        },
+        {
+          label: 'Reports (total)',
+          value: stats.reportsTotal,
+          href: '/reports',
+          icon: <ScrollText size={16} aria-hidden />,
+          hint: 'All time',
+        },
+        { label: 'Visits', value: stats.visits, href: '/locations', icon: <MapPin size={16} aria-hidden />, hint: 'By location' },
       ]
     : [];
 
@@ -114,47 +144,49 @@ export default async function OverviewPage() {
         )
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {cards.map((card) => (
-              <Link key={card.label} href={card.href} className="rounded-2xl bg-white p-5 shadow-sm hover:ring-1 hover:ring-burgundy">
-                <p className="text-sm text-neutral-600">{card.label}</p>
-                <p className="mt-1 text-3xl font-bold">{card.value.toLocaleString()}</p>
-              </Link>
+              <StatCard key={card.label} label={card.label} value={card.value} href={card.href} icon={card.icon} hint={card.hint} />
             ))}
           </div>
 
-          <h2 className="mb-3 mt-8 text-lg font-semibold">Newest accounts</h2>
+          <div className="mb-3 mt-10 flex flex-wrap items-center gap-3">
+            <h2 className="mr-auto font-serif text-xl font-bold text-burgundy-dark">Newest accounts</h2>
+            <Link href="/accounts" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>
+              View all accounts
+            </Link>
+          </div>
           {recent?.error ? (
             <ErrorNotice message={recent.error.message} />
           ) : recentAccounts.length === 0 ? (
-            <EmptyState message="No accounts yet." />
+            <EmptyState title="No accounts yet" message="New sign-ups will appear here as soon as people register." />
           ) : (
-            <div className={cardClass}>
+            <TableWrap label="Newest accounts">
               <table className={tableClass}>
                 <thead>
-                  <tr className="border-b">
-                    <th className={thClass}>Email</th>
-                    <th className={thClass}>Username</th>
-                    <th className={thClass}>Joined</th>
-                    <th className={thClass}>Letters</th>
-                    <th className={thClass}>Published</th>
-                    <th className={thClass}>Opened</th>
+                  <tr>
+                    <th scope="col" className={thClass}>Email</th>
+                    <th scope="col" className={thClass}>Username</th>
+                    <th scope="col" className={thClass}>Joined</th>
+                    <th scope="col" className={`${thClass} text-right`}>Letters</th>
+                    <th scope="col" className={`${thClass} text-right`}>Published</th>
+                    <th scope="col" className={`${thClass} text-right`}>Opened</th>
                   </tr>
                 </thead>
                 <tbody>
                   {recentAccounts.map((a) => (
-                    <tr key={a.id} className="border-b last:border-0">
-                      <td className={tdClass}>{a.email}</td>
+                    <tr key={a.id}>
+                      <td className={`${tdClass} font-medium text-burgundy-dark`}>{a.email}</td>
                       <td className={tdClass}>{a.username ? `@${a.username}` : '—'}</td>
-                      <td className={tdClass}>{formatDate(a.created_at)}</td>
-                      <td className={tdClass}>{Number(a.letters_total)}</td>
-                      <td className={tdClass}>{Number(a.letters_published)}</td>
-                      <td className={tdClass}>{Number(a.letters_opened)}</td>
+                      <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(a.created_at)}</td>
+                      <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_total).toLocaleString()}</td>
+                      <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_published).toLocaleString()}</td>
+                      <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_opened).toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </>
       )}

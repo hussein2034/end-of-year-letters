@@ -69,7 +69,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <PageShell title="Welcome back" subtitle="Log in to write, send and read your letters.">
+    <PageShell size="narrow" title="Welcome back" subtitle="Log in to write, send and read your letters.">
       <Suspense fallback={<Spinner />}>
         <LoginForm />
       </Suspense>
