@@ -187,6 +187,8 @@ export default function InboxPage() {
         : `From ${senderNames[letter.owner_id] || 'a Letters user'}`;
       setOpened({ deliveryId: delivery.id, letter, photos: withUrls, senderLabel });
       await setState(delivery, 'opened');
+      // Opening may have created a letter_opened notification for the sender.
+      fetch('/api/push/dispatch', { method: 'POST' }).catch(() => undefined);
     } catch (e) {
       setError(friendlyError(e));
     } finally { setBusyId(null); }

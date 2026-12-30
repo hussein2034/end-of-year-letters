@@ -235,7 +235,11 @@ export async function sendDirect(
   const { data, error } = await sb.rpc('send_direct', {
     p_letter_id: letterId, p_recipient_id: recipientId, p_anonymous: anonymous,
   });
-  if (!error && data?.ok) return;
+  if (!error && data?.ok) {
+    // Best-effort immediate push; cron fanout is the backstop.
+    fetch('/api/push/dispatch', { method: 'POST' }).catch(() => undefined);
+    return;
+  }
   if (!error && data && !data.ok) throw new Error(data.error || 'Direct send not allowed');
   if (error && !isSetupError(error)) throw error;
   const fallback = await sb.from('direct_deliveries').insert({

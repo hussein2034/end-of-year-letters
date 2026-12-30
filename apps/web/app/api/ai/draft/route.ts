@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { TONES } from '@/lib/constants';
+import { inspectEnv } from '@/lib/server/env-core.mjs';
 
 /**
  * AI letter drafting.
@@ -29,6 +30,17 @@ function templateDraft(recipient: string, context: string, tones: string[]): str
     'Thank you for being part of my year. Whatever the next one brings, I hope it brings you good health, real rest, and more of the moments that remind you why it is all worth it.\n\n' +
     'With appreciation,\n[Your name]'
   );
+}
+
+// Best-effort per-user rate limit (per Worker instance; resets on redeploy).
+// Protects Gemini quota from a single account looping the endpoint.
+const hits = new Map<string, number[]>();
+function rateLimited(userId: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(userId) || []).filter((t) => now - t < 60_000);
+  recent.push(now);
+  hits.set(userId, recent);
+  return recent.length > 10;
 }
 
 export async function POST(req: NextRequest) {
@@ -60,18 +72,26 @@ export async function POST(req: NextRequest) {
       if (!user) {
         return NextResponse.json({ error: 'Please log in to use AI drafting.' }, { status: 401 });
       }
+      if (rateLimited(user.id)) {
+        return NextResponse.json(
+          { error: 'Too many AI drafts in a minute. Wait a moment and try again.' },
+          { status: 429 },
+        );
+      }
     } catch {
       return NextResponse.json({ error: 'Could not verify your session. Please log in again.' }, { status: 401 });
     }
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const envProblems = inspectEnv(process.env as Record<string, string | undefined>).problems
+    .filter((p) => p.startsWith('GEMINI_MODEL'));
+  if (!apiKey || envProblems.length) {
     return NextResponse.json({
       draft: templateDraft(recipient, context, tones),
       source: 'template',
       notice:
-        'AI drafting is not configured on the server yet (GEMINI_API_KEY missing), so this is a local template in your chosen tones. Edit it freely.',
+        'AI drafting is not configured correctly on the server yet, so this is a local template in your chosen tones. Edit it freely.',
     });
   }
 
@@ -97,6 +117,7 @@ export async function POST(req: NextRequest) {
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { temperature: 0.85, maxOutputTokens: 900 },
         }),
+        signal: AbortSignal.timeout(20_000),
       },
     );
     if (!res.ok) throw new Error(`Gemini responded ${res.status}`);

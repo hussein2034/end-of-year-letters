@@ -21,3 +21,24 @@ Done in code only — none of the boxes above can be ticked yet:
 - Migration scripts dry-run verified on synthetic export only; real legacy export + backup restore test still required. Blob-era data locked until 2027-01-25.
 - Cloudflare: wrangler/OpenNext config ready, NOT deployed: wrangler not authenticated on this machine. No domains invented.
 - Remaining gaps: push fan-out server (VAPID private), photo-erasure cron object deletion, recipient photo signing needs SUPABASE_SECRET_KEY, AI needs GEMINI_API_KEY (template fallback), password migration scrypt->Supabase Auth unverified (reset flow needs verified domain).
+
+## Status 2026-12-30 (revamp increment 3 — unblocked items)
+- Push fanout implemented in code: WebCrypto RFC8291/8292 sender
+  (`apps/web/lib/server/push-core.mjs`), claim-based queue (migration 004
+  `claim_notifications_for_push`, SKIP LOCKED, attempts cap, 404/410 prune),
+  immediate `POST /api/push/dispatch` after direct send/open + cron backstop.
+  Needs VAPID keypair + SUPABASE_SECRET_KEY + schema applied to go live;
+  real-device arrival still untested.
+- Photo erasure cron implemented: `POST /api/cron/maintenance`
+  (Bearer CRON_SECRET) marks erased, deletes storage objects, stamps
+  `storage_deleted_at`, retries until stamped; also runs push fanout.
+  Scheduler itself not configured (see docs/PREVIEW_READINESS.md for why
+  the app Worker declares no cron trigger).
+- AI/env: central env validation (`env-core.mjs`), `/api/health` feature
+  booleans, AI route login + 10/min/user rate limit + 20s Gemini timeout +
+  honest template fallback, `pnpm preview:check` readiness script.
+- Tests: 14/14 (transform 8 + push/env 6 incl. RFC8291 decrypt roundtrip
+  and VAPID JWT verification). Typecheck/build re-run this increment.
+- Still blocked on Hussein: secure Supabase secret/DB access (schema
+  001-004 unapplied), VAPID keypair, CRON_SECRET, GEMINI_API_KEY,
+  Cloudflare login/domains. Main untouched, merge gate closed.

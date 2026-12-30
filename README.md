@@ -11,3 +11,8 @@ Implemented in code, **not yet applied to Supabase, not built/deployed (admin ty
 - No secrets are committed; server secrets (`SUPABASE_SECRET_KEY`, `DATABASE_URL`) belong in Cloudflare secrets / local env only.
 
 Known gaps before this can be called working: migrations unapplied and RLS/RPCs untested against a live project; admin typechecks clean (`tsc --noEmit`) but neither app is built/deployed; web must mint signed photo URLs server-side after `open_letter` and rate-limit the anon RPCs; photo-erasure cron and direct-send/block enforcement still need wiring; legacy export not yet produced, so transform field aliases are defensive guesses until checked against a real (private) export. See docs/MIGRATION_PLAN.md and docs/MERGE_GATE.md.
+
+## Increment 3 (2026-12-30)
+Push fanout (WebCrypto VAPID/aes128gcm, claim queue migration 004),
+photo-erasure + push cron endpoint, AI rate-limit/timeout, env validation,
+`/api/health`, preview-readiness script/docs. See docs/PREVIEW_READINESS.md.

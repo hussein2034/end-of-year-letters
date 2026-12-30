@@ -218,7 +218,7 @@ export default function ProfilePage() {
       );
       if (err) throw err;
       setPushState('on');
-      setNotice('Push notifications on. You will be notified when a direct letter arrives (once server push sending is configured).');
+      setNotice('Push notifications on. You will be notified when a direct letter arrives.');
     } catch (e) {
       setError(friendlyError(e, 'Could not enable push on this device.'));
     } finally { setBusy(null); }
