@@ -1,8 +1,12 @@
 // Pure mapping: legacy letters_store JSON documents -> relational rows.
 //
-// Legacy shapes are only partially known (see docs/AUDIT.md), so every field
-// lookup is defensive: several aliases are tried, unknown/invalid values are
-// skipped with a warning, and nothing here touches the network or the disk.
+// Legacy shapes verified against ~/workspace/letters-app (api/app.js,
+// lib/store.js, lib/push.js, lib/admin-index.js) on 2026-12-30; see
+// docs/MIGRATION_PLAN.md for the path/shape inventory. Aliases remain as a
+// safety net, unknown/invalid values are skipped with a warning, and
+// nothing here touches the network or the disk. Secret-bearing docs
+// (users passHash, push/vapid.json, password-resets/) are never copied
+// into the output.
 // Raw share tokens are hashed (sha256 hex, matching letter_links.token_hash
 // and the open_letter RPC) and never appear in the output.
 //
@@ -55,6 +59,8 @@ export function normalizeTimestamp(value) {
 export function normalizeUsername(value) {
   if (typeof value !== 'string') return null;
   const u = value.trim().replace(/^@/, '').toLowerCase();
+  // Legacy validateUsername also rejects '..' and trailing '.'/'_'.
+  if (u.includes('..') || u.endsWith('.') || u.endsWith('_')) return null;
   return USERNAME_RE.test(u) ? u : null;
 }
 
@@ -122,12 +128,17 @@ const OPENING_STYLES = {
   scroll: 'scroll', modern: 'modern', classic: 'modern',
 };
 const LETTER_STATUSES = {
-  draft: 'draft', published: 'published', live: 'published', sent: 'published',
+  // Real legacy statuses (api/app.js): 'draft' | 'ready' (published or
+  // direct-sent, link live) | 'opened'. Revamp resolve_letter_link requires
+  // status='published', so ready/opened must map to published.
+  draft: 'draft', ready: 'published', opened: 'published',
+  published: 'published', live: 'published', sent: 'published',
   revoked: 'revoked', unpublished: 'revoked', archived: 'archived', deleted: 'archived',
 };
 const DELIVERY_STATES = {
   pending: 'pending', new: 'pending', accepted: 'accepted', opened: 'opened',
   read: 'opened', blocked: 'blocked', declined: 'blocked', rejected: 'blocked',
+  reported: 'blocked', // legacy inbox state after block/report action
 };
 const REPORT_STATUSES = {
   open: 'open', pending: 'open', new: 'open',
@@ -151,6 +162,32 @@ function tokenHashFrom(doc) {
     if (m) return sha256Hex(m[1]);
   }
   return null;
+}
+
+/** All live link hashes on a letter doc: tokenHash + tokenHashes[] (legacy
+ *  keeps up to 5 issued links valid; tokens/<hash>.json docs are merged in
+ *  later and are authoritative). */
+function tokenHashesFrom(doc) {
+  const out = new Set();
+  const single = tokenHashFrom(doc);
+  if (single) out.add(single);
+  if (Array.isArray(doc?.tokenHashes)) {
+    for (const h of doc.tokenHashes) {
+      if (typeof h === 'string' && TOKEN_HASH_RE.test(h.trim().toLowerCase())) out.add(h.trim().toLowerCase());
+    }
+  }
+  return [...out];
+}
+
+/** Legacy letter/reply text is greeting + body + signature in separate
+ *  fields; the revamp schema has a single message column, so compose
+ *  losslessly (blank-line separated) instead of dropping greeting/signature. */
+function composeMessage(doc) {
+  const direct = pick(doc, ['message', 'text', 'content']);
+  if (typeof direct === 'string' && direct.trim()) return direct;
+  const parts = [doc?.greeting, doc?.body, doc?.signature]
+    .filter((x) => typeof x === 'string' && x.trim());
+  return parts.join('\n\n');
 }
 
 /**
@@ -192,6 +229,9 @@ export function transformLegacy(rows) {
   const profilesByUid = new Map();
   const profilesByEmail = new Map();
   const profilesByUsername = new Map();
+  // Every legacy uid ever seen for a merged profile (duplicate-email
+  // accounts) -> profile, so their letters/inbox still resolve.
+  const profileAliases = new Map();
 
   function upsertProfile(legacyUid, fields, sourcePath) {
     const email = normalizeEmail(fields.email);
@@ -237,6 +277,8 @@ export function transformLegacy(rows) {
       }
     }
     profilesByUid.set(profile.legacy_uid, profile);
+    if (legacyUid) profileAliases.set(legacyUid, profile);
+    profileAliases.set(profile.legacy_uid, profile);
     if (profile.email) profilesByEmail.set(profile.email, profile);
     return profile;
   }
@@ -247,11 +289,20 @@ export function transformLegacy(rows) {
       display_name: pick(doc, ['displayName', 'display_name', 'name', 'fullName']) ?? null,
       username: pick(doc, ['username', 'handle']),
       bio: asText(pick(doc, ['bio', 'about']), ''),
-      visibility: pick(doc, ['visibility']) === 'private' || doc?.isPrivate === true ? 'private' : 'public',
-      allow_direct_letters: asBool(pick(doc, ['allowDirectLetters', 'allow_direct_letters', 'directLetters']), true),
-      allow_anonymous_direct: asBool(
-        pick(doc, ['allowAnonymousDirect', 'allow_anonymous_direct', 'allowAnonymous', 'anonymousDirect']), true),
-      direct_from: asText(pick(doc, ['directFrom', 'direct_from']), 'everyone'),
+      // Only set when present: users/ docs carry none of these and must
+      // not reset a profiles/ doc's privacy choices to defaults.
+      visibility: pick(doc, ['visibility']) === undefined && doc?.isPrivate === undefined
+        ? undefined
+        : pick(doc, ['visibility']) === 'private' || doc?.isPrivate === true ? 'private' : 'public',
+      allow_direct_letters: pick(doc, ['allowDirectLetters', 'allow_direct_letters', 'directLetters']) === undefined
+        ? undefined
+        : asBool(pick(doc, ['allowDirectLetters', 'allow_direct_letters', 'directLetters']), true),
+      // Real legacy field is allowAnonymousDirectLetters (defaultProfile).
+      allow_anonymous_direct: pick(doc, ['allowAnonymousDirectLetters', 'allowAnonymousDirect', 'allow_anonymous_direct', 'allowAnonymous', 'anonymousDirect']) === undefined
+        ? undefined
+        : asBool(pick(doc, ['allowAnonymousDirectLetters', 'allowAnonymousDirect', 'allow_anonymous_direct', 'allowAnonymous', 'anonymousDirect']), true),
+      direct_from: ['everyone', 'accepted'].includes(pick(doc, ['directFrom', 'direct_from']))
+        ? pick(doc, ['directFrom', 'direct_from']) : undefined,
       last_active_at: normalizeTimestamp(pick(doc, ['lastActiveAt', 'last_active_at', 'lastSeenAt'])),
       created_at: normalizeTimestamp(pick(doc, ['createdAt', 'created_at', 'joinedAt', 'signupAt'])),
       updated_at: normalizeTimestamp(pick(doc, ['updatedAt', 'updated_at'])),
@@ -272,17 +323,27 @@ export function transformLegacy(rows) {
     const username = normalizeUsername(stem(d.path)) || normalizeUsername(pick(d.json, ['username']));
     const uid = asText(pick(d.json, ['uid', 'userId', 'user_id', 'id', 'ownerId']), '');
     const email = normalizeEmail(pick(d.json, ['email']));
-    const profile = (uid && profilesByUid.get(uid)) || (email && profilesByEmail.get(email)) || null;
+    const profile = (uid && (profilesByUid.get(uid) || profileAliases.get(uid)))
+      || (email && profilesByEmail.get(email)) || null;
     if (!username || !profile) {
       warn(`username doc could not be assigned: ${d.path}`);
       skipped.username_unassigned = (skipped.username_unassigned ?? 0) + 1;
       continue;
     }
-    if (!profile.username) {
-      const holder = profilesByUsername.get(username);
-      if (holder && holder !== profile) warn(`username ${username} already held; ignoring ${d.path}`);
-      else { profile.username = username; profilesByUsername.set(username, profile); }
+    // usernames/<name>.json is the canonical claim record; a stale
+    // profiles/<uid>.json username field must not override it (legacy
+    // search resolves through this record).
+    const holder = profilesByUsername.get(username);
+    if (holder && holder !== profile) {
+      warn(`username ${username} in profile field of ${holder.legacy_uid} overridden by canonical record for ${profile.legacy_uid}`);
+      holder.username = null;
     }
+    if (profile.username && profile.username !== username) {
+      warn(`profile ${profile.legacy_uid} username ${profile.username} overridden by canonical ${username}`);
+      if (profilesByUsername.get(profile.username) === profile) profilesByUsername.delete(profile.username);
+    }
+    profile.username = username;
+    profilesByUsername.set(username, profile);
   }
 
   // Profiles without a usable email cannot become Supabase Auth users.
@@ -299,7 +360,7 @@ export function transformLegacy(rows) {
   }
   const importableUids = new Set(profiles.map((p) => p.legacy_uid));
   const resolveUid = (uid, email, username) => {
-    const byUid = uid && profilesByUid.get(String(uid));
+    const byUid = uid && (profilesByUid.get(String(uid)) || profileAliases.get(String(uid)));
     if (byUid && importableUids.has(byUid.legacy_uid)) return byUid.legacy_uid;
     const e = normalizeEmail(email);
     const byEmail = e && profilesByEmail.get(e);
@@ -318,11 +379,45 @@ export function transformLegacy(rows) {
   const replies = [];
   const lettersByLegacyId = new Map();
   const seenTokenHashes = new Set();
+  const linkByHash = new Map();
   const photoKeys = new Set();
+  // Fields with no revamp column yet: counted and surfaced once in the
+  // dry-run plan instead of being silently dropped per letter.
+  const schemaGap = { nicknames: 0, senderName: 0, replyDisabled: 0, businessName: 0 };
+
+  function addLink(letter, hash, { revokedAt = null, expiresAt = null, createdAt = null } = {}) {
+    if (!hash || !TOKEN_HASH_RE.test(hash)) return false;
+    const existing = linkByHash.get(hash);
+    if (existing) {
+      if (existing.letter_id !== letter.id) {
+        warn(`token hash claimed by two letters; keeping first (${letter.legacy_id} skipped)`);
+        skipped.duplicate_token = (skipped.duplicate_token ?? 0) + 1;
+        return false;
+      }
+      // Revoked tombstone wins over a live record (legacy checks
+      // revoked-tokens/ first in findLetterByToken).
+      if (revokedAt && !existing.revoked_at) existing.revoked_at = revokedAt;
+      if (expiresAt && !existing.expires_at) existing.expires_at = expiresAt;
+      return true;
+    }
+    const link = {
+      id: deterministicUuid('letter_link', hash),
+      letter_id: letter.id,
+      token_hash: hash,
+      expires_at: expiresAt,
+      revoked_at: revokedAt,
+      created_at: createdAt ?? letter.created_at,
+    };
+    linkByHash.set(hash, link);
+    seenTokenHashes.add(hash);
+    letterLinks.push(link);
+    return true;
+  }
 
   function addPhoto(letter, photo, sourcePath) {
     const legacyPath = photo.legacy_path || null;
-    const key = legacyPath || `${letter.legacy_id}:${photo.sort_order}:${photo.caption ?? ''}`;
+    const key = legacyPath
+      || `${letter.legacy_id}:${photo.legacy_photo_id ?? ''}:${photo.sort_order}:${photo.caption ?? ''}`;
     if (photoKeys.has(key)) return;
     photoKeys.add(key);
     const fileName = (legacyPath?.split('/').pop() || `photo-${photo.sort_order}.jpg`).replace(/[^\w.-]+/g, '_');
@@ -346,13 +441,15 @@ export function transformLegacy(rows) {
   }
 
   function addReply(letter, doc, sourcePath, indexHint = '') {
-    const message = asText(pick(doc, ['message', 'body', 'text', 'content']), '').trim();
+    // Real reply doc: {id, letterId, ownerId, fromName, greeting, body,
+    // signature, createdAt, readAt} at replies/<letterId>/<id>.json.
+    const message = composeMessage(doc).trim();
     if (!message) { warn(`reply without message skipped: ${sourcePath}`); return; }
     const legacyKey = asText(pick(doc, ['id', '_id']), '') || `${letter.legacy_id}:${indexHint}:${sha256Hex(message).slice(0, 12)}`;
     replies.push({
       id: deterministicUuid('reply', legacyKey),
       letter_id: letter.id,
-      sender_name: pick(doc, ['senderName', 'sender_name', 'name', 'from']) ?? null,
+      sender_name: pick(doc, ['fromName', 'senderName', 'sender_name', 'name', 'from']) ?? null,
       message,
       created_at: normalizeTimestamp(pick(doc, ['createdAt', 'created_at', 'sentAt'])) ?? letter.created_at,
     });
@@ -377,6 +474,9 @@ export function transformLegacy(rows) {
       existing.anonymous = existing.anonymous || asBool(pick(doc, ['anonymous', 'isAnonymous']), false);
       existing.opened_at = existing.opened_at
         ?? normalizeTimestamp(pick(doc, ['openedAt', 'opened_at', 'readAt']));
+      const sentAt = normalizeTimestamp(pick(doc, ['sentAt', 'sent_at', 'createdAt', 'created_at']));
+      if (sentAt && sentAt < existing.sent_at) existing.sent_at = sentAt;
+      skipped.delivery_duplicate_merged = (skipped.delivery_duplicate_merged ?? 0) + 1;
       return;
     }
     directDeliveries.push({
@@ -421,43 +521,50 @@ export function transformLegacy(rows) {
     if (!OPENING_STYLES[rawStyle]) warn(`unknown opening style "${rawStyle}" mapped to wax: ${d.path}`);
     const createdAt = normalizeTimestamp(pick(doc, ['createdAt', 'created_at'])) ?? new Date(0).toISOString();
 
+    // Real letter doc: {id, ownerId, status, recipient, nicknames,
+    // greeting, body, signature, senderName, openingStyle, replyEnabled,
+    // photos[], tokenHash, tokenHashes[], linkExpiresAt, business|null,
+    // directDeliveries[], nonPublishable?, openedAt, createdAt, updatedAt}.
+    const business = doc.business && typeof doc.business === 'object' ? doc.business : null;
+    if (Array.isArray(doc.nicknames) && doc.nicknames.length) schemaGap.nicknames += 1;
+    if (doc.senderName) schemaGap.senderName += 1;
+    if (doc.replyEnabled === false) schemaGap.replyDisabled += 1;
+    if (business?.name) schemaGap.businessName += 1;
     const letter = {
       id: deterministicUuid('letter', legacyId),
       legacy_id: legacyId,
       owner_legacy_uid: ownerUid,
-      recipient_name: asText(pick(doc, ['recipientName', 'recipient_name', 'to', 'recipient', 'name']), '').trim() || 'Friend',
-      message: asText(pick(doc, ['message', 'body', 'text', 'content']), ''),
+      recipient_name: asText(pick(doc, ['recipient', 'recipientName', 'recipient_name', 'to', 'name']), '').trim(),
+      message: composeMessage(doc),
       opening_style: openingStyle,
       status,
-      is_business: asBool(pick(doc, ['isBusiness', 'is_business', 'business']), false),
-      template_key: pick(doc, ['templateKey', 'template_key', 'template']) ?? null,
+      is_business: business ? true : asBool(pick(doc, ['isBusiness', 'is_business']), false),
+      template_key: business?.templateId ?? pick(doc, ['templateKey', 'template_key']) ?? null,
       opened_at: normalizeTimestamp(pick(doc, ['openedAt', 'opened_at', 'firstOpenedAt'])),
       created_at: createdAt,
       updated_at: normalizeTimestamp(pick(doc, ['updatedAt', 'updated_at'])) ?? createdAt,
+      _linkExpiresAt: normalizeTimestamp(pick(doc, ['linkExpiresAt', 'expiresAt', 'expires_at', 'expiry'])),
+      _photosExpireAt: normalizeTimestamp(pick(doc, ['photosExpireAt'])),
+      _directOnly: doc.nonPublishable === true || doc.directOnly === true || doc.anonymousCopy === true,
+      _hasDirect: Array.isArray(doc.directDeliveries) && doc.directDeliveries.length > 0,
     };
-    if (!letter.recipient_name || letter.recipient_name === 'Friend') {
-      warn(`letter ${legacyId} missing recipient name; defaulted (${d.path})`);
+    if (!letter.recipient_name && status === 'published') {
+      warn(`published letter ${legacyId} missing recipient name (${d.path})`);
     }
     letters.push(letter);
     lettersByLegacyId.set(legacyId, letter);
 
-    const hash = tokenHashFrom(doc);
-    if (hash) {
-      if (seenTokenHashes.has(hash)) {
-        warn(`duplicate token hash for letter ${legacyId}; link skipped`);
-        skipped.duplicate_token = (skipped.duplicate_token ?? 0) + 1;
-      } else {
-        seenTokenHashes.add(hash);
-        letterLinks.push({
-          id: deterministicUuid('letter_link', hash),
-          letter_id: letter.id,
-          token_hash: hash,
-          expires_at: normalizeTimestamp(pick(doc, ['expiresAt', 'expires_at', 'linkExpiresAt', 'expiry'])),
-          revoked_at: normalizeTimestamp(pick(doc, ['revokedAt', 'revoked_at'])),
-          created_at: normalizeTimestamp(pick(doc, ['publishedAt', 'published_at'])) ?? createdAt,
-        });
-      }
-    } else if (status === 'published') {
+    const hashes = tokenHashesFrom(doc);
+    for (const hash of hashes) {
+      addLink(letter, hash, {
+        expiresAt: letter._linkExpiresAt,
+        revokedAt: normalizeTimestamp(pick(doc, ['revokedAt', 'revoked_at'])),
+        createdAt: normalizeTimestamp(pick(doc, ['publishedAt', 'published_at'])) ?? createdAt,
+      });
+    }
+    if (!hashes.length && status === 'published' && !letter._directOnly && !letter._hasDirect) {
+      // Direct-sent / anonymous-copy letters legitimately have no link;
+      // only flag published letters with neither link nor delivery.
       warn(`published letter ${legacyId} has no token/hash; old link cannot be preserved`);
       skipped.published_no_token = (skipped.published_no_token ?? 0) + 1;
     }
@@ -469,13 +576,19 @@ export function transformLegacy(rows) {
         const legacyPath = asText(pick(ph, ['path', 'legacyPath', 'legacy_path', 'storagePath']), '') || null;
         addPhoto(letter, {
           legacy_path: legacyPath,
+          legacy_photo_id: pick(ph, ['id']) ?? null,
           mime: pick(ph, ['mime', 'contentType', 'type']) ?? null,
           size_bytes: Number(pick(ph, ['size', 'sizeBytes', 'size_bytes'])) || null,
           caption: pick(ph, ['caption', 'title']) ?? '',
           note: pick(ph, ['note', 'description']) ?? '',
-          sort_order: Number(pick(ph, ['sortOrder', 'sort_order', 'order'])) || i,
+          sort_order: Number(pick(ph, ['order', 'sortOrder', 'sort_order']) ?? i),
+          // Erased entries keep {id,caption,note,order,erasedAt} and no
+          // path. A passed photosExpireAt means lazy erasure is due:
+          // mark erased so the importer does not re-upload the blob.
           erased_at: normalizeTimestamp(pick(ph, ['erasedAt', 'erased_at']))
-            ?? (asBool(pick(ph, ['erased']), false) ? letter.opened_at : null),
+            ?? (letter._photosExpireAt && letter._photosExpireAt <= new Date().toISOString()
+              ? letter._photosExpireAt
+              : asBool(pick(ph, ['erased']), false) ? letter.opened_at : null),
           created_at: normalizeTimestamp(pick(ph, ['createdAt', 'created_at'])),
           has_blob: false,
         }, d.path);
@@ -519,6 +632,35 @@ export function transformLegacy(rows) {
     }
   }
 
+  // Authoritative link docs: tokens/<tokenHash>.json {letterId} (live)
+  // and revoked-tokens/<tokenHash>.json {revokedAt} (tombstone -> 410).
+  // These catch links the letter doc no longer lists (cap-5 rotation)
+  // and must not be treated as unknown prefixes.
+  for (const d of byPrefix('tokens')) {
+    const hash = stem(d.path).toLowerCase();
+    const letter = lettersByLegacyId.get(asText(pick(d.json, ['letterId', 'letter_id']), ''));
+    if (!TOKEN_HASH_RE.test(hash) || !letter) {
+      warn(`token doc for unknown letter/hash skipped: ${d.path}`);
+      skipped.token_no_letter = (skipped.token_no_letter ?? 0) + 1;
+      continue;
+    }
+    addLink(letter, hash, { expiresAt: letter._linkExpiresAt });
+  }
+  for (const d of byPrefix('revoked-tokens')) {
+    const hash = stem(d.path).toLowerCase();
+    if (!TOKEN_HASH_RE.test(hash)) continue;
+    const revokedAt = normalizeTimestamp(pick(d.json, ['revokedAt', 'revoked_at'])) ?? new Date(0).toISOString();
+    const existing = linkByHash.get(hash);
+    if (existing) {
+      if (!existing.revoked_at) existing.revoked_at = revokedAt;
+    } else {
+      // Tombstone for a letter that may be deleted: no letter_id to
+      // attach to, so count it. Revamp answers generic not-found for
+      // unknown tokens; the 410 distinction is lost for deleted letters.
+      skipped.revoked_token_no_letter = (skipped.revoked_token_no_letter ?? 0) + 1;
+    }
+  }
+
   // ---- inbox / replies / notifications / blocks / reports -----------------
   for (const d of byPrefix('inbox')) {
     const doc = d.json;
@@ -531,10 +673,12 @@ export function transformLegacy(rows) {
       skipped.inbox_no_letter = (skipped.inbox_no_letter ?? 0) + 1;
       continue;
     }
+    // Real inbox doc: inbox/<recipientUid>/<itemId>.json
+    // {id, letterId, fromUid, anonymous, toUid, toUsername, state, ...}.
     const recipientUid = resolveUid(
-      pick(doc, ['recipientId', 'recipient_id', 'userId', 'uid']) ?? (parts.length >= 3 ? parts[1] : null),
+      pick(doc, ['toUid', 'recipientId', 'recipient_id', 'userId', 'uid']) ?? (parts.length >= 3 ? parts[1] : null),
       pick(doc, ['recipientEmail']),
-      pick(doc, ['recipientUsername']),
+      pick(doc, ['toUsername', 'recipientUsername']),
     );
     addDelivery(letter, recipientUid, doc, d.path);
   }
@@ -542,7 +686,8 @@ export function transformLegacy(rows) {
   for (const d of byPrefix('replies')) {
     const doc = d.json;
     if (!doc || typeof doc !== 'object') continue;
-    const letter = lettersByLegacyId.get(asText(pick(doc, ['letterId', 'letter_id']), ''));
+    const letter = lettersByLegacyId.get(
+      asText(pick(doc, ['letterId', 'letter_id']), '') || d.path.split('/')[1] || '');
     if (!letter) { warn(`reply for unknown letter skipped: ${d.path}`); skipped.reply_no_letter = (skipped.reply_no_letter ?? 0) + 1; continue; }
     addReply(letter, doc, d.path, stem(d.path));
   }
@@ -586,10 +731,11 @@ export function transformLegacy(rows) {
     const doc = d.json;
     if (!doc || typeof doc !== 'object') continue;
     const parts = d.path.split('/');
-    const blocker = resolveUid(
-      pick(doc, ['blockerId', 'blocker_id', 'userId', 'uid']) ?? (parts.length >= 2 ? stem(d.path) : null),
-      pick(doc, ['blockerEmail']), null);
     const list = pick(doc, ['blocked', 'blockedIds', 'blocks']);
+    const blocker = resolveUid(
+      pick(doc, ['uid', 'blockerId', 'blocker_id', 'userId'])
+        ?? (parts.length >= 3 ? parts[1] : Array.isArray(list) ? stem(d.path) : null),
+      pick(doc, ['blockerEmail']), null);
     if (Array.isArray(list)) {
       for (const entry of list) {
         const blockedUid = typeof entry === 'string'
@@ -599,7 +745,9 @@ export function transformLegacy(rows) {
       }
     } else {
       const blockedUid = resolveUid(
-        pick(doc, ['blockedId', 'blocked_id', 'targetId']), pick(doc, ['blockedEmail']), pick(doc, ['blockedUsername']));
+        pick(doc, ['blockedUid', 'blockedId', 'blocked_id', 'targetId'])
+          ?? (parts.length >= 3 ? stem(d.path) : null),
+        pick(doc, ['blockedEmail']), pick(doc, ['blockedUsername']));
       addBlock(blocker, blockedUid, normalizeTimestamp(pick(doc, ['createdAt', 'created_at'])), d.path);
     }
   }
@@ -624,7 +772,10 @@ export function transformLegacy(rows) {
 
   // ---- push subscriptions ---------------------------------------------------
   const pushSubscriptions = [];
-  for (const d of [...byPrefix('push-subscriptions'), ...byPrefix('push_subscriptions'), ...byPrefix('push')]) {
+  // Real path: push-subs/<uid>/<sha256(endpoint)>.json {endpoint, keys,
+  // createdAt}. push/vapid.json holds the VAPID private key: never
+  // migrated here; it must move via server secrets or subs break.
+  for (const d of [...byPrefix('push-subs'), ...byPrefix('push-subscriptions'), ...byPrefix('push_subscriptions')]) {
     const doc = d.json;
     if (!doc || typeof doc !== 'object') continue;
     const sub = pick(doc, ['subscription']) && typeof doc.subscription === 'object' ? doc.subscription : doc;
@@ -648,8 +799,13 @@ export function transformLegacy(rows) {
   }
 
   // ---- business usage -------------------------------------------------------
-  const usageByKey = new Map(); // key -> {legacy_uid, month, sends, source:'usage'|'campaign'}
-  function addBusiness(uid, month, sends, source, sourcePath) {
+  // Legacy quota (api/app.js quota()): business-usage/<uid>/<month>.json
+  // counter {count} PLUS every kept reservation
+  // business-usage-res/<uid>/<month>/<id>.json {id,count,createdAt}.
+  // business-campaigns/<id>.json {ownerId,businessName,customerCount,...}
+  // is history of the same sends: counting it too would double-count.
+  const usageByKey = new Map();
+  function addBusiness(uid, month, sends, sourcePath) {
     if (!uid || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month ?? '') || !Number.isFinite(sends)) {
       warn(`business usage row skipped: ${sourcePath}`);
       skipped.business_invalid = (skipped.business_invalid ?? 0) + 1;
@@ -657,34 +813,32 @@ export function transformLegacy(rows) {
     }
     const key = `${uid}:${month}`;
     const existing = usageByKey.get(key);
-    if (!existing) usageByKey.set(key, { legacy_uid: uid, month, sends: Math.max(0, Math.floor(sends)), source });
-    else if (source === 'campaign' && existing.source === 'campaign') existing.sends += Math.max(0, Math.floor(sends));
-    else existing.sends = Math.max(existing.sends, Math.floor(sends)); // usage counters: take max, never double-count
+    if (!existing) usageByKey.set(key, { legacy_uid: uid, month, sends: Math.max(0, Math.floor(sends)) });
+    else existing.sends += Math.max(0, Math.floor(sends));
   }
-  for (const prefix of ['business-usage', 'business_usage', 'business']) {
-    for (const d of byPrefix(prefix)) {
-      const doc = d.json;
-      if (!doc || typeof doc !== 'object') continue;
-      const month = asText(pick(doc, ['month']), '')
-        || (normalizeTimestamp(pick(doc, ['createdAt', 'created_at'])) ?? '').slice(0, 7);
-      addBusiness(
-        resolveUid(pick(doc, ['userId', 'user_id', 'uid', 'ownerId']), pick(doc, ['email']), null),
-        month, Number(pick(doc, ['sends', 'count', 'used', 'total'])), 'usage', d.path);
-    }
-  }
-  for (const d of byPrefix('business-campaigns')) {
+  for (const d of byPrefix('business-usage')) {
     const doc = d.json;
     if (!doc || typeof doc !== 'object') continue;
-    const month = asText(pick(doc, ['month']), '')
-      || (normalizeTimestamp(pick(doc, ['sentAt', 'createdAt', 'created_at'])) ?? '').slice(0, 7);
-    const recipients = pick(doc, ['recipients', 'recipientIds', 'sentTo']);
-    const sends = Number(pick(doc, ['sends', 'sent', 'count']))
-      || (Array.isArray(recipients) ? recipients.length : 0);
+    const parts = d.path.split('/'); // business-usage/<uid>/<YYYY-MM>.json
+    const month = asText(pick(doc, ['month']), '') || stem(d.path);
     addBusiness(
-      resolveUid(pick(doc, ['ownerId', 'userId', 'user_id', 'uid']), pick(doc, ['email']), null),
-      month, sends, 'campaign', d.path);
+      resolveUid(pick(doc, ['userId', 'user_id', 'uid', 'ownerId']) ?? parts[1], pick(doc, ['email']), null),
+      month, Number(pick(doc, ['count', 'sends', 'used', 'total'])), d.path);
   }
-  const businessUsage = [...usageByKey.values()].map(({ source, ...row }) => row);
+  for (const d of byPrefix('business-usage-res')) {
+    const doc = d.json;
+    if (!doc || typeof doc !== 'object') continue;
+    const parts = d.path.split('/'); // business-usage-res/<uid>/<YYYY-MM>/<id>.json
+    addBusiness(resolveUid(parts[1], null, null), parts[2],
+      Number(pick(doc, ['count', 'sends'])), d.path);
+  }
+  const campaignCount = byPrefix('business-campaigns').length;
+  if (campaignCount > 0) {
+    skipped.not_migrated_business_campaigns = campaignCount;
+    warn(`business-campaigns/ (${campaignCount} doc(s)) not migrated as entities (no revamp table); ` +
+      'usage taken from counter+reservations, letters keep is_business/template_key');
+  }
+  const businessUsage = [...usageByKey.values()];
 
   // ---- visits ----------------------------------------------------------------
   const visitByKey = new Map();
@@ -717,6 +871,24 @@ export function transformLegacy(rows) {
       }
     }
   }
+  // Real path: stats/visits/<YYYY-MM-DD>.json {day, count} (no geo).
+  // stats/geo/{visitors,accounts}.json are cumulative country/region/city
+  // aggregates with no per-day split: they cannot become visits rows
+  // without inventing dates, so they are counted, not migrated.
+  for (const d of byPrefix('stats')) {
+    const doc = d.json;
+    if (!doc || typeof doc !== 'object') continue;
+    if (d.path.startsWith('stats/visits/')) {
+      addVisit(pick(doc, ['day']) ?? stem(d.path), null, null, null, pick(doc, ['count']) ?? 0);
+    } else if (d.path.startsWith('stats/geo/')) {
+      skipped.not_migrated_stats_geo = (skipped.not_migrated_stats_geo ?? 0) + 1;
+    } else {
+      skipped.not_migrated_stats_other = (skipped.not_migrated_stats_other ?? 0) + 1;
+    }
+  }
+  if (skipped.not_migrated_stats_geo) {
+    warn('stats/geo/ cumulative location aggregates not migrated (no per-day split in legacy data)');
+  }
   const visits = [...visitByKey.values()].filter((v) => v.count > 0);
 
   // ---- released usernames ------------------------------------------------------
@@ -735,19 +907,32 @@ export function transformLegacy(rows) {
       ?? new Date(new Date(releasedAt).getTime() + 30 * 24 * 3600 * 1000).toISOString();
     releasedUsernames.push({
       username,
-      previous_legacy_uid: resolveUid(pick(doc, ['uid', 'userId', 'previousUserId']), pick(doc, ['email']), null),
+      // Real doc: {username, previousUid, releasedAt, holdUntil} (epoch ms).
+      previous_legacy_uid: resolveUid(pick(doc, ['previousUid', 'uid', 'userId', 'previousUserId']), pick(doc, ['email']), null),
       released_at: releasedAt,
       hold_until: holdUntil,
     });
   }
 
-  // ---- unknown prefixes ---------------------------------------------------------
+  // ---- unknown / deliberately-not-migrated prefixes -------------------------
+  const NOT_MIGRATED = [
+    'ratelimit', // fixed-window counters
+    'admin-index', // derived summary, rebuilt in revamp
+    'letter-owners', // owner index, derivable from letters.ownerId
+    'username-claims', 'user-claims', // transient signup/claim races
+    'attempts', // per-IP name-guess lockouts
+    'direct-send-res', // daily direct-send reservations (quota resets daily)
+    'username-backfill', // one-time backfill marker
+    'password-resets', // live reset-token hashes: must never migrate
+    'push', // push/vapid.json: VAPID private key, move via server secrets only
+  ];
   const KNOWN = new Set([
     'users', 'profiles', 'usernames', 'letters', 'photos', 'inbox', 'replies',
-    'notifications', 'blocks', 'reports', 'push-subscriptions', 'push_subscriptions',
-    'push', 'business-usage', 'business_usage', 'business', 'business-campaigns',
-    'visits', 'analytics', 'locations', 'released-usernames',
-    'ratelimit', 'admin-index', // known legacy operational data: deliberately not migrated
+    'notifications', 'blocks', 'reports', 'push-subs', 'push-subscriptions',
+    'push_subscriptions', 'business-usage', 'business-usage-res',
+    'business-campaigns', 'visits', 'analytics', 'locations', 'stats',
+    'released-usernames', 'tokens', 'revoked-tokens',
+    ...NOT_MIGRATED,
   ]);
   const unknownCounts = {};
   for (const d of decoded) {
@@ -757,9 +942,29 @@ export function transformLegacy(rows) {
     warn(`unknown legacy prefix "${prefix}/" (${n} doc(s)) not migrated — inspect before cutover`);
     skipped[`unknown_${prefix}`] = n;
   }
-  for (const prefix of ['ratelimit', 'admin-index']) {
+  for (const prefix of NOT_MIGRATED) {
     const n = byPrefix(prefix).length;
     if (n > 0) skipped[`not_migrated_${prefix}`] = n;
+  }
+  if (skipped.not_migrated_push) {
+    warn('push/vapid.json present in export: it contains the VAPID private key. ' +
+      'Treat the export file as secret; transfer the keypair via server secrets ' +
+      '(NEXT_PUBLIC_VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) or existing push subscriptions will break');
+  }
+  if (skipped.not_migrated_password_resets || skipped['not_migrated_password-resets']) {
+    warn('password-resets/ present in export (live reset-token hashes): not migrated; treat export as secret');
+  }
+  for (const [field, n] of Object.entries(schemaGap)) {
+    if (n > 0) {
+      warn(`schema gap: ${n} letter(s) carry ${field} with no revamp column; value not migrated`);
+      skipped[`schema_gap_${field}`] = n;
+    }
+  }
+  for (const letter of letters) {
+    delete letter._linkExpiresAt;
+    delete letter._photosExpireAt;
+    delete letter._directOnly;
+    delete letter._hasDirect;
   }
 
   const byStr = (a, b) => String(a).localeCompare(String(b));

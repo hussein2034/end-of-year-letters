@@ -167,3 +167,113 @@ test('manifest builds, verifies, and detects tampering', () => {
   const dup = buildManifest([rows[0], rows[0]], 'export.json');
   assert.ok(dup.errors.some((e) => e.includes('duplicate')));
 });
+
+// Fixture mirroring the REAL legacy shapes in ~/workspace/letters-app
+// (api/app.js / lib/push.js), epoch-ms timestamps and all. This is the
+// shape the actual 6,365-row letters_store export will have.
+test('real legacy shapes: ready/opened, tokenHashes+tokens/, push-subs, blocks, business, stats', () => {
+  const t0 = 1766700000000;
+  const hashA = sha256Hex('token-a');
+  const hashB = sha256Hex('token-b');
+  const hashRevoked = sha256Hex('token-revoked');
+  const rows = [
+    doc('users/aaa.json', { id: 'u1', email: 'ada@example.com', displayName: 'Ada', passHash: 'scrypt:x:y', tokenVersion: 0, createdAt: t0, lastActiveAt: t0 }),
+    doc('profiles/u1.json', { uid: 'u1', username: 'stale-name', displayName: 'Ada', bio: '', visibility: 'private', allowDirectLetters: true, allowAnonymousDirectLetters: false, directFrom: 'accepted', createdAt: t0, updatedAt: t0 }),
+    doc('usernames/adawrites.json', { username: 'adawrites', uid: 'u1', claimedAt: t0 }),
+    doc('users/bbb.json', { id: 'u2', email: 'bola@example.com', displayName: 'Bola', passHash: 'scrypt:x:y', createdAt: t0, lastActiveAt: t0 }),
+    doc('profiles/u2.json', { uid: 'u2', username: 'bola', displayName: 'Bola', bio: '', visibility: 'public', allowDirectLetters: true, allowAnonymousDirectLetters: true, directFrom: 'everyone', createdAt: t0, updatedAt: t0 }),
+    doc('usernames/bola.json', { username: 'bola', uid: 'u2', claimedAt: t0 }),
+    doc('released-usernames/oldname.json', { username: 'oldname', previousUid: 'u1', releasedAt: t0, holdUntil: t0 + 30 * 864e5 }),
+    doc('letters/L1.json', {
+      id: 'L1', ownerId: 'u1', status: 'opened', recipient: 'Bola', nicknames: ['B'],
+      greeting: 'Dear Bola,', body: 'Thank you.', signature: 'With love, Ada', senderName: 'Ada',
+      openingStyle: 'wax', replyEnabled: true, tokenHash: hashB, tokenHashes: [hashA, hashB],
+      linkExpiresAt: t0 + 864e5, business: null, directDeliveries: [],
+      photos: [
+        { id: 'p1', path: 'photos/L1/p1.jpg', mime: 'image/jpeg', size: 15, caption: 'us', note: '', order: 0 },
+        { id: 'p2', caption: 'gone', note: '', order: 1, erasedAt: t0 },
+      ],
+      openedAt: t0, createdAt: t0, updatedAt: t0,
+    }),
+    blob('photos/L1/p1.jpg', 'fake-jpeg-bytes'),
+    doc(`tokens/${hashA}.json`, { letterId: 'L1' }),
+    doc(`tokens/${hashB}.json`, { letterId: 'L1' }),
+    doc(`revoked-tokens/${hashRevoked}.json`, { revokedAt: t0 }),
+    // Anonymous direct copy: nonPublishable, no token, status ready.
+    doc('letters/L2.json', {
+      id: 'L2', ownerId: 'u1', status: 'ready', recipient: 'Bola', nicknames: [],
+      greeting: 'Hi,', body: 'anon', signature: '', senderName: null, openingStyle: 'scroll',
+      replyEnabled: false, anonymousCopy: true, nonPublishable: true, directOnly: true,
+      tokenHash: null, tokenHashes: [], photos: [], directDeliveries: [], createdAt: t0, updatedAt: t0,
+    }),
+    doc('inbox/u2/i1.json', { id: 'i1', letterId: 'L2', fromUid: 'u1', fromUsername: null, fromDisplayName: null, anonymous: true, toUid: 'u2', toUsername: 'bola', state: 'reported', preview: '', createdAt: t0 }),
+    doc('replies/L1/r1.json', { id: 'r1', letterId: 'L1', ownerId: 'u1', fromName: 'Bola', greeting: 'Dear Ada,', body: 'Thanks!', signature: 'Bola', createdAt: t0, readAt: null }),
+    doc('blocks/u2/u1.json', { id: 'b1', uid: 'u2', blockedUid: 'u1', anonymous: true, createdAt: t0 }),
+    doc('notifications/u2/n1.json', { id: 'n1', read: false, createdAt: t0, kind: 'direct-letter', inboxId: 'i1', anonymous: true, fromUsername: null, fromDisplayName: null, text: 'Anonymous sent you a letter' }),
+    doc('push-subs/u2/deadbeef.json', { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', keys: { p256dh: 'k'.repeat(80), auth: 'a'.repeat(20) }, createdAt: t0 }),
+    doc('push/vapid.json', { jwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'SECRET' }, createdAt: t0 }),
+    doc('business-usage/u1/2026-12.json', { count: 2 }),
+    doc('business-usage-res/u1/2026-12/res1.json', { id: 'res1', count: 3, createdAt: t0 }),
+    doc('business-campaigns/c1.json', { id: 'c1', ownerId: 'u1', businessName: 'Ada Co', customerCount: 3, createdAt: t0 }),
+    doc('letters/L3.json', {
+      id: 'L3', ownerId: 'u1', status: 'ready', recipient: 'Customer', greeting: 'Dear Customer,',
+      body: 'Thanks', signature: 'Ada Co', openingStyle: 'modern', replyEnabled: true,
+      business: { campaignId: 'c1', name: 'Ada Co', brandColor: '#6d1220', templateId: 'thank-you' },
+      tokenHash: sha256Hex('token-c'), tokenHashes: [sha256Hex('token-c')], photos: [], createdAt: t0, updatedAt: t0,
+    }),
+    doc('stats/visits/2026-12-26.json', { day: '2026-12-26', count: 42 }),
+    doc('stats/geo/visitors.json', { since: t0, total: 42, countries: { NG: 42 }, regions: {}, cities: {} }),
+    doc('password-resets/abc.json', { email: 'ada@example.com', expiresAt: t0, createdAt: t0 }),
+    doc('letter-owners/u1/L1.json', { letterId: 'L1' }),
+    doc('attempts/L1/deadbeef.json', { count: 1, lockedUntil: 0 }),
+  ];
+  const out = transformLegacy(rows);
+
+  const ada = out.profiles.find((p) => p.legacy_uid === 'u1');
+  assert.equal(ada.username, 'adawrites'); // canonical usernames/ beats stale profile field
+  assert.equal(ada.allow_anonymous_direct, false); // allowAnonymousDirectLetters honoured
+  assert.equal(ada.visibility, 'private');
+  assert.equal(ada.direct_from, 'accepted');
+  assert.ok(!JSON.stringify(out).includes('scrypt:'), 'passHash must not leak');
+  assert.ok(!JSON.stringify(out).includes('SECRET'), 'VAPID private key must not leak');
+
+  const l1 = out.letters.find((l) => l.legacy_id === 'L1');
+  assert.equal(l1.status, 'published'); // legacy 'opened'
+  assert.equal(l1.message, 'Dear Bola,\n\nThank you.\n\nWith love, Ada');
+  assert.equal(l1.recipient_name, 'Bola');
+  const links = out.letterLinks.filter((x) => x.letter_id === l1.id);
+  assert.deepEqual(links.map((x) => x.token_hash).sort(), [hashA, hashB].sort()); // both live links
+  assert.ok(links.every((x) => x.expires_at && !x.revoked_at));
+  assert.equal(out.skipped.revoked_token_no_letter, 1);
+  assert.equal(out.skipped.schema_gap_nicknames, 1);
+
+  const l2 = out.letters.find((l) => l.legacy_id === 'L2');
+  assert.equal(l2.status, 'published'); // legacy 'ready', direct-only
+  assert.equal(out.skipped.published_no_token, undefined);
+  assert.equal(out.directDeliveries.length, 1);
+  assert.equal(out.directDeliveries[0].state, 'blocked'); // legacy 'reported'
+  assert.equal(out.directDeliveries[0].anonymous, true);
+  assert.equal(out.directDeliveries[0].recipient_legacy_uid, 'u2');
+
+  assert.equal(out.replies[0].sender_name, 'Bola'); // fromName
+  assert.equal(out.replies[0].message, 'Dear Ada,\n\nThanks!\n\nBola');
+  assert.deepEqual(out.blocks, [{ blocker_legacy_uid: 'u2', blocked_legacy_uid: 'u1', created_at: new Date(t0).toISOString() }]);
+  assert.equal(out.notifications[0].kind, 'direct-letter');
+  assert.equal(out.pushSubscriptions.length, 1);
+  assert.equal(out.pushSubscriptions[0].legacy_uid, 'u2');
+  assert.equal(out.skipped.not_migrated_push, 1);
+
+  assert.deepEqual(out.businessUsage, [{ legacy_uid: 'u1', month: '2026-12', sends: 5 }]); // 2 counter + 3 reservation, campaign not double-counted
+  const l3 = out.letters.find((l) => l.legacy_id === 'L3');
+  assert.equal(l3.is_business, true);
+  assert.equal(l3.template_key, 'thank-you');
+
+  assert.deepEqual(out.visits, [{ day: '2026-12-26', country: null, region: null, city: null, count: 42 }]);
+  assert.equal(out.skipped.not_migrated_stats_geo, 1);
+  assert.equal(out.releasedUsernames[0].previous_legacy_uid, 'u1'); // previousUid
+  assert.equal(out.skipped['not_migrated_password-resets'], 1);
+  assert.equal(out.skipped['not_migrated_letter-owners'], 1);
+  assert.equal(out.skipped.not_migrated_attempts, 1);
+  assert.equal(out.letterPhotos.length, 2); // live + erased metadata
+  assert.equal(out.letterPhotos.find((p) => p.caption === 'gone').erased_at, new Date(t0).toISOString());
+});

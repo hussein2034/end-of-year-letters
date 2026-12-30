@@ -29,10 +29,12 @@ import { verifyAgainstManifest } from '../migration/export-legacy.mjs';
 const PREFIX_TO_TABLE = {
   users: 'profiles',
   letters: 'letters',
+  tokens: 'letter_links', // live links only; revoked tombstones excluded
   reports: 'reports',
   notifications: 'notifications',
   blocks: 'blocks',
-  inbox: 'direct_deliveries',
+  inbox: 'direct_deliveries', // approximate: duplicate deliveries merge
+  'push-subs': 'push_subscriptions',
   'released-usernames': 'released_usernames',
 };
 

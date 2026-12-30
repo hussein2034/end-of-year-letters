@@ -20,9 +20,36 @@
 - Dynamic recipient/profile links: static placeholder + `public/_redirects`
   rewrites `/l/* -> /l/_/`, `/u/* -> /u/_/`; pages read the real token/username
   from the URL path. Verify on preview before relying on it.
-- Not yet ported to Functions: AI draft, push dispatch, cron maintenance,
-  letter-photo signing, auth callback (client exchange). Until ported those
-  features degrade on Pages preview only; production (Vercel main) unaffected.
+- Server features ported to Pages Functions (`apps/web/functions/`, env via
+  `context.env`, shared pure cores in `lib/server/*.mjs`; the Next/Workers
+  routes under `app/api` + `app/auth` are unchanged):
+  `GET /api/health`, `POST /api/ai/draft`, `POST /api/letter-photos`,
+  `POST /api/push/dispatch`, `POST /api/cron/maintenance`,
+  `GET /auth/callback` (PKCE exchange, session cookies set on the redirect).
+  Auth is the same cookie-based `@supabase/ssr` session as the Next routes.
+- Pages env for those Functions (names only; set per environment —
+  Production and Preview separately — in the Pages project settings;
+  secrets as encrypted secrets, never in git/wrangler.toml):
+  - Vars: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_SUBJECT, GEMINI_MODEL (optional)
+  - Secrets: SUPABASE_SECRET_KEY (photo signing, push fanout, photo
+    erasure), VAPID_PRIVATE_KEY (push sending), CRON_SECRET (maintenance
+    endpoint), GEMINI_API_KEY (AI drafting)
+  - Missing secrets degrade exactly like the Next routes: AI returns an
+    honest `source:"template"` draft, photo signing returns empty `urls`
+    with a notice, push fanout reports `skipped`, cron refuses everything
+    without CRON_SECRET. `GET /api/health` shows feature booleans only.
+
+## Cron on Pages (gap — external scheduler required)
+Pages Functions have **no scheduled/cron trigger** (that is a Workers
+feature), so `POST /api/cron/maintenance` never runs by itself on Pages.
+Schedule an external caller every 5–15 minutes with header
+`Authorization: Bearer <CRON_SECRET>`: a small dedicated Worker with a Cron
+Trigger that fetches the Pages URL, Supabase pg_cron + pg_net (secret in
+Vault), or an uptime pinger supporting custom headers. Until one exists,
+photo erasure and the push backstop do not run on Pages (immediate push
+dispatch after direct send/open still works); production (Vercel main)
+unaffected.
 
 ## Admin (letters-admin Pages project) — client app + RLS
 Admin is now a client app, so the static export drops no data guard:
@@ -62,7 +89,12 @@ Exact Pages settings (letters-admin project):
 ## Verify preview
 Next revamp push triggers Pages preview builds (revamp.letters-web.pages.dev,
 revamp.letters-admin.pages.dev).
-Check web: home, login, /l/<test-token>, /u/<username>, /api/health (Function).
+Check web: home, login, /l/<test-token>, /u/<username>, /api/health (Function:
+feature booleans match the env actually set), AI draft (template notice
+without GEMINI_API_KEY; login required), recipient photos (notice without
+SUPABASE_SECRET_KEY), push dispatch after a direct send, email-confirm /
+password-reset link landing on /auth/callback, and cron maintenance called
+manually with the bearer secret (401 without it).
 Check admin: signed-out visit redirects to /login; non-admin account lands
 on /denied and sees no other accounts; admin sees overview/accounts/letters/
 reports/locations/audit, can resolve a report and export the accounts CSV.

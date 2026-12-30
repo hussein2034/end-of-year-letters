@@ -241,8 +241,11 @@ async function applyImport(client, data, rows, args) {
   //    storage path rewritten to the new owner uuid folder.
   const blobByPath = new Map();
   for (const row of rows) {
+    // Only decode photo rows: the full export is ~131MB of body_b64 and
+    // decoding every JSON doc again here doubles peak memory.
+    if (typeof row?.path !== 'string' || !row.path.startsWith('photos/')) continue;
     const d = decodeRow(row);
-    if (d.prefix === 'photos' && d.bytes?.length) blobByPath.set(d.path, d.bytes);
+    if (d.bytes?.length) blobByPath.set(d.path, d.bytes);
   }
   const photoRows = [];
   for (const photo of data.letterPhotos) {
@@ -251,7 +254,11 @@ async function applyImport(client, data, rows, args) {
     const fileName = photo.storage_path.split('/').pop();
     const storagePath = `${ownerId}/${photo.letter_id}/${fileName}`;
     const blob = photo.legacy_path ? blobByPath.get(photo.legacy_path) : null;
-    if (!args.skipPhotos && blob) {
+    if (photo.erased_at) {
+      // Erased/expired pictures: keep metadata only, never re-upload a
+      // blob the legacy retention policy already destroyed or expired.
+      if (blob) report.photosErasedSkipped = (report.photosErasedSkipped ?? 0) + 1;
+    } else if (!args.skipPhotos && blob) {
       const up = await client.uploadPhoto(storagePath, blob, photo.mime);
       if (up.ok) report.photosUploaded += 1;
       else report.failures.push(up.error);

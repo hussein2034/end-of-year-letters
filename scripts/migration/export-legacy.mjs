@@ -34,6 +34,7 @@ export function buildManifest(rows, sourceName) {
   const counts = {};
   const manifestRows = [];
   const seen = new Set();
+  const secretWarned = new Set();
   let totalBytes = 0;
 
   if (!Array.isArray(rows)) {
@@ -62,6 +63,17 @@ export function buildManifest(rows, sourceName) {
       return;
     }
 
+    if (p === 'push/vapid.json' || p.startsWith('password-resets/') || p.startsWith('users/')) {
+      // Secret-bearing docs (VAPID private key, reset-token hashes,
+      // scrypt passHashes). The manifest never contains bodies, but the
+      // export file itself must be handled as a secret and deleted
+      // after import. Warn once per prefix, not per row.
+      const kind = p.split('/')[0];
+      if (!secretWarned.has(kind)) {
+        secretWarned.add(kind);
+        warnings.push(`export contains secret-bearing ${kind}/ docs: store the export file as a secret, never commit/share it, delete after import`);
+      }
+    }
     const decoded = decodeRow(row);
     const bytes = decoded.bytes ?? Buffer.alloc(0);
     if (decoded.jsonError) warnings.push(`${p}: body is not valid JSON (${decoded.jsonError})`);
