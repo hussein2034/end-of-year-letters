@@ -5,6 +5,7 @@ import { buttonClassName, cx, focusRingClass } from '@letters/ui/classes';
 import { AdminStamp } from './AdminCentered';
 import { AdminNav } from './AdminNav';
 import { LogoutButton } from './LogoutButton';
+import { SampleBanner } from './SampleBanner';
 
 /** One-line context under each page title, keyed by the title pages pass. */
 const SUBTITLES: Record<string, string> = {
@@ -115,6 +116,7 @@ export function AdminShell({
               <span className="h-px flex-1 bg-gradient-to-r from-gold-bright/70 via-gold-bright/30 to-transparent" />
             </div>
           </header>
+          <SampleBanner />
           {children}
         </main>
       </div>

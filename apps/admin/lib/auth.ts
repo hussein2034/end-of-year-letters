@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient, supabaseEnv, type AdminSupabaseClient } from './supabase/client';
+import { SAMPLE_ADMIN_EMAIL, SAMPLE_ADMIN_ID, createSampleClient, isPreviewSampleMode } from './sample-data';
 
 /**
  * Client-side admin guard for the static (Cloudflare Pages) admin app.
@@ -19,7 +20,7 @@ import { createClient, supabaseEnv, type AdminSupabaseClient } from './supabase/
  */
 export type AdminContext =
   | { status: 'loading' }
-  | { status: 'ok'; supabase: AdminSupabaseClient; userId: string; email: string | null }
+  | { status: 'ok'; supabase: AdminSupabaseClient; userId: string; email: string | null; sample?: boolean }
   | { status: 'unauthenticated' }
   | { status: 'denied'; email: string | null }
   | { status: 'setup'; message: string };
@@ -44,6 +45,18 @@ export const SETUP_MESSAGE =
 /** One-shot admin check (no redirect). Used by the page guard and re-run
  *  immediately before mutations/exports (report actions, CSV export). */
 export async function checkAdmin(): Promise<Exclude<AdminContext, { status: 'loading' }>> {
+  // Preview/sample mode (Hussein, 2026-12-30): revamp preview hostnames show
+  // invented sample data only — no actual user data, no Supabase queries.
+  // Production hostnames never match isPreviewSampleMode's hostname rule.
+  if (isPreviewSampleMode()) {
+    return {
+      status: 'ok',
+      supabase: createSampleClient() as unknown as AdminSupabaseClient,
+      userId: SAMPLE_ADMIN_ID,
+      email: SAMPLE_ADMIN_EMAIL,
+      sample: true,
+    };
+  }
   if (!supabaseEnv()) {
     return {
       status: 'setup',

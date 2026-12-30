@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Field, Notice, PasswordField, Skeleton } from '@letters/ui';
 import { AdminCentered } from '@/components/AdminCentered';
 import { createClient } from '@/lib/supabase/client';
+import { isPreviewSampleMode } from '@/lib/sample-data';
 
 function safeNext(raw: string | null): string {
   return raw && raw.startsWith('/') && !raw.startsWith('//') && raw !== '/login' ? raw : '/';
@@ -21,6 +22,10 @@ function LoginForm() {
   // Already signed in (e.g. session restored): skip the form. The target
   // page's guard still decides admin vs /denied.
   useEffect(() => {
+    if (isPreviewSampleMode()) {
+      router.replace(safeNext(searchParams.get('next')));
+      return;
+    }
     let cancelled = false;
     let client;
     try {
