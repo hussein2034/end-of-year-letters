@@ -74,6 +74,11 @@ export async function checkAdmin(): Promise<Exclude<AdminContext, { status: 'loa
   return { status: 'ok', supabase, userId: user.id, email: user.email ?? null };
 }
 
+/** Alias kept for the reports action (app/reports/actions.ts), which
+ *  imported getAdminContext from the pre-Pages server version of this
+ *  module. Same one-shot check as checkAdmin(). */
+export const getAdminContext = checkAdmin;
+
 /**
  * Page guard hook. Returns 'loading' until the check resolves (pages render
  * their skeleton and run NO data queries meanwhile), then 'ok' or 'setup'.

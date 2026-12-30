@@ -9,7 +9,10 @@ export function supabaseEnv(): { url: string; key: string } | null {
 }
 
 /** Server client bound to request cookies. Throws only if env is missing;
- *  callers that must degrade gracefully check supabaseEnv() first (lib/auth.ts). */
+ *  callers that must degrade gracefully check supabaseEnv() first (lib/auth.ts).
+ *  Kept for the Workers/OpenNext server build; the Cloudflare Pages static
+ *  export uses lib/supabase/client.ts (browser client, publishable key,
+ *  RLS-bound) and does not import this module. */
 export async function createClient() {
   const env = supabaseEnv();
   if (!env) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY');
