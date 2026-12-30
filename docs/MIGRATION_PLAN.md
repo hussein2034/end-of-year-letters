@@ -1,7 +1,16 @@
 # Migration plan
-1 Backup: export every letters_store row (path+body) + Blob legacy when access resumes; checksum manifest; restore test into scratch.
-2 Schema: apply supabase/migrations to new project only; seed templates/settings.
-3 Users: create Supabase Auth users via Admin API (server secret), legacy_id_map(legacy_uid,email,new_uuid). Passwords: legacy scrypt — test hash import support; if unsupported, users set new password via reset email (needs verified domain) — do not fake preservation.
-4 Data: scripts/migration/import-legacy.mjs idempotent upserts keyed by legacy ids; photos to Supabase Storage private bucket, signed URLs; preserve token_hashes, timestamps, opened/erased state.
-5 Reconcile: scripts/verification/reconcile.mjs counts users/profiles/letters/photos/replies/reports/notifications/blocks/business, orphans, duplicates, missing files.
+Status 2026-12-30: tooling implemented and unit-tested on synthetic fixtures; **nothing applied to Supabase, no legacy export produced yet, no data migrated.** Production main untouched.
+
+1 Backup: export every letters_store row (path+body) + Blob legacy when access resumes (2027-01-25/26); then validate + checksum it:
+   `node scripts/migration/export-legacy.mjs --input export.json` → `migration-output/manifest.json` + `counts.json` (paths/sizes/sha256 only, no bodies). Restore test into scratch before any import.
+2 Schema: apply `supabase/migrations/202612300001_revamp_schema.sql` then `202612300002_rpc_security_storage.sql` to the new project `rzoykwptulywqejitjku` only (never production). 002 adds RPCs (open/reply/report/search/visit/claim-username/business quota), RLS tightening, private `letter-photos` bucket, admin views. Apply before importing data (unique indexes assume no duplicate deliveries/visit rows yet). Then grant admin: `insert into public.user_roles(user_id, role) values ('<auth-uuid>', 'admin');` Seed templates/settings if needed.
+3 Users: `import-legacy.mjs --apply` creates/finds Supabase Auth users via Admin API (email confirmed, **no password set**), fills `legacy_id_map(legacy_uid,email,new_uuid)`. Passwords: legacy scrypt — test hash import support; if unsupported, users set a new password via reset email (needs verified domain) — do not fake preservation.
+4 Data: dry-run first (default; writes counts/warnings plan only, no network):
+   `node scripts/migration/import-legacy.mjs --input export.json --manifest migration-output/manifest.json`
+   Inspect every warning (unknown prefixes, orphan letters, published letters without a token hash, profiles without email). Transform (`scripts/migration/transform.mjs`) is defensive about legacy shapes — verify its field aliases against the real export before `--apply`.
+   Apply (server-only env, never committed): `SUPABASE_URL=… SUPABASE_SECRET_KEY=… node scripts/migration/import-legacy.mjs --input export.json --manifest migration-output/manifest.json --apply`
+   Idempotent upserts keyed by legacy/deterministic ids; never deletes; photo blobs present in the export upload to the private bucket under `<owner-uuid>/<letter-id>/…`; missing blobs keep metadata only (Blob recovery may supply them later). Token hashes, timestamps and opened/erased state are preserved so old `/l/<token>` links keep working via `open_letter`.
+5 Reconcile: `SUPABASE_URL=… SUPABASE_SECRET_KEY=… node scripts/verification/reconcile.mjs --input export.json --manifest migration-output/manifest.json --from-rest` (or `--counts new-counts.json`). Zero critical discrepancies required; also spot-check old links open, photo signed URLs, and per-role RLS (anon/authenticated/admin) on the live project — none of that is verified yet.
 6 Cutover (post-peak, approved): write freeze or delta sync, final reconcile, DNS/domain switch, monitor, Vercel rollback retained, old store read-only.
+
+Open items: verified email domain for password resets; rate limiting for anon RPCs (`open_letter`, `record_visit`) at the web layer; scheduled `erase_expired_letter_photos()` sweep + storage object deletion; direct-send flow must enforce blocks/anonymous opt-out (not in RLS yet); admin/web build + Cloudflare preview (admin `tsc --noEmit` already passes).
