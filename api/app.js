@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const store = require('../lib/store');
 const blobMigrate = require('../lib/blob-migrate');
 const push = require('../lib/push');
+const createAdminIndex = require('../lib/admin-index');
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'husseinkuti2020@gmail.com').toLowerCase();
 // Fail closed: a missing SESSION_SECRET in production must never fall back
@@ -208,7 +209,8 @@ function defaultProfile(u) {
 }
 async function ensureProfile(u) {
   let prof = await store.getJSON(profilePath(u.uid));
-  if (!prof) { prof = defaultProfile(u); await store.putJSON(profilePath(u.uid), prof); }
+  if (!prof) { prof = defaultProfile(u); await store.putJSON(profilePath(u.uid), prof);
+    await adminHooks.profileCreated(); }
   else if (prof.allowAnonymousDirectLetters === undefined) {
     prof.allowAnonymousDirectLetters = true;
     await store.putJSON(profilePath(u.uid), prof);
@@ -229,6 +231,7 @@ async function claimUsername(u, raw) {
   const taken = { ok: false, error: 'Username is taken.', code: 'USERNAME_TAKEN' };
   const [, prof, hold] = await Promise.all([
     ensureLegacyBackfill().catch(() => {}), ensureProfile(u), usernameHold(v.username)]);
+  const hadUsernameBefore = !!prof.username;
   if (hold && hold.previousUid !== u.uid) return taken;
   if (prof.username === v.username) {
     const holder = await store.getJSON(usernamePath(v.username));
@@ -292,6 +295,7 @@ async function claimUsername(u, raw) {
   if (hold) await store.del(releasedPath(v.username));
   if (oldUsername && oldUsername !== v.username)
     await releaseUsername(oldUsername, u.uid); // 30-day hold on the old name
+  await adminHooks.usernameClaimed(hadUsernameBefore);
   return { ok: true, username: v.username, profile: prof };
 }
 async function resolveUsername(raw) {
@@ -680,11 +684,12 @@ async function recordGeo(kind, req) {
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length); let i = 0;
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (i < items.length) { const j = i++; out[j] = await fn(items[j]); }
+    while (i < items.length) { const j = i++; out[j] = await fn(items[j], j); }
   }));
   return out;
 }
-let adminOverviewCache = { at: 0, data: null };
+const adminIndex = createAdminIndex(store, { isPublished, mapLimit });
+const adminHooks = adminIndex.hooks;
 
 function topGeo(doc) {
   const top = obj => Object.entries(obj || {}).sort((a, b) => b[1] - a[1])
@@ -740,6 +745,7 @@ module.exports = async (req, res) => {
       const user = { id: id(), email, displayName, passHash: hashSecret(b.password),
         tokenVersion: 0, createdAt: now, lastActiveAt: now };
       await store.putJSON(userPath(email), user);
+      await adminHooks.signup(user);
       await recordGeo('accounts', req); // aggregate only, not tied to this account
       return send(res, 200, { email, name: displayName }, { 'Set-Cookie': sessionCookie(user) });
     }
@@ -762,6 +768,7 @@ module.exports = async (req, res) => {
       if (!verifySecret(b.password || '', user.passHash)) return send(res, 401, { error: 'Email or password is wrong.' });
       user.lastActiveAt = Date.now();
       await store.putJSON(userPath(user.email), user);
+      await adminHooks.login(user);
       return send(res, 200, { email: user.email, name: user.displayName || null }, { 'Set-Cookie': sessionCookie(user) });
     }
     if (route === 'auth/logout' && method === 'POST') {
@@ -851,6 +858,7 @@ module.exports = async (req, res) => {
       for (const p of await store.list(`push-subs/${u.uid}/`)) await store.del(p);
       for (const p of await store.list(`blocks/${u.uid}/`)) await store.del(p);
       await store.del(userPath(u.email)); // sessions die with the record
+      await adminHooks.accountDeleted(u.uid, prof);
       return send(res, 200, { ok: true }, { 'Set-Cookie': clearCookie() });
     }
 
@@ -874,6 +882,7 @@ module.exports = async (req, res) => {
       }, b);
       await store.putJSON(letterPath(letter.id), letter);
       await store.putJSON(`letter-owners/${u.uid}/${letter.id}.json`, { letterId: letter.id });
+      await adminHooks.letterChanged(u.uid, null, adminIndex.snapOf(letter));
       return send(res, 200, { letter: publicLetter(letter) });
     }
     const lm = /^letters\/([\w-]+)$/.exec(route);
@@ -938,6 +947,7 @@ module.exports = async (req, res) => {
         l.rev = (l.rev || 0) + 1;
       }
       if (!norm(l.recipient) || !String(l.body || '').trim()) return send(res, 400, { error: 'Add the recipient name and letter first.' });
+      const beforePublish = adminIndex.snapOf(l);
       const token = crypto.randomBytes(32).toString('base64url'); // 256-bit, unguessable
       // IMPORTANT: publishing a fresh link must NOT kill links already shared.
       // Keep every issued token valid until the letter/account is deleted.
@@ -956,12 +966,14 @@ module.exports = async (req, res) => {
       l.attempts = { count: 0, lockedUntil: 0 };
       await store.putJSON(`tokens/${l.tokenHash}.json`, { letterId: l.id });
       await store.putJSON(letterPath(l.id), l);
+      await adminHooks.letterChanged(l.ownerId, beforePublish, adminIndex.snapOf(l));
       return send(res, 200, { token, letter: publicLetter(l) });
     }
     const rv = /^letters\/([\w-]+)\/revoke-link$/.exec(route);
     if (rv && method === 'POST') {
       const ctx = await ownLetter(req, res, rv[1]); if (!ctx) return;
       const l = ctx.letter;
+      const beforeRevoke = adminIndex.snapOf(l);
       for (const h of tokenHashes(l)) {
         await store.del(`tokens/${h}.json`);
         await store.putJSON(`revoked-tokens/${h}.json`, { revokedAt: Date.now() });
@@ -970,6 +982,7 @@ module.exports = async (req, res) => {
       if (l.status !== 'opened') l.status = 'draft';
       l.updatedAt = Date.now();
       await store.putJSON(letterPath(l.id), l);
+      await adminHooks.letterChanged(l.ownerId, beforeRevoke, adminIndex.snapOf(l));
       return send(res, 200, { ok: true, letter: publicLetter(l) });
     }
     const ex = /^letters\/([\w-]+)\/link-expiry$/.exec(route);
@@ -1007,20 +1020,24 @@ module.exports = async (req, res) => {
       const pid = id();
       const pathname = `photos/${l.id}/${pid}.${TYPES[mime]}`;
       await store.put(pathname, clean, mime);
+      const beforePhoto = adminIndex.snapOf(l);
       l.photos.push({ id: pid, path: pathname, mime, size: clean.length, caption: String(b.caption || '').slice(0, 120), note: String(b.note || '').slice(0, 600), order: l.photos.length });
       l.rev = (l.rev || 0) + 1;
       l.updatedAt = Date.now();
       await store.putJSON(letterPath(l.id), l);
+      await adminHooks.letterChanged(l.ownerId, beforePhoto, adminIndex.snapOf(l));
       return send(res, 200, { letter: publicLetter(l) });
     }
     const pd = /^letters\/([\w-]+)\/photos\/([\w-]+)$/.exec(route);
     if (pd && method === 'DELETE') {
       const ctx = await ownLetter(req, res, pd[1]); if (!ctx) return;
       const l = ctx.letter; const photo = l.photos.find(p => p.id === pd[2]);
+      const beforePhotoDel = adminIndex.snapOf(l);
       if (photo) await store.del(photo.path);
       l.photos = l.photos.filter(p => p.id !== pd[2]);
       l.rev = (l.rev || 0) + 1; l.updatedAt = Date.now();
       await store.putJSON(letterPath(l.id), l);
+      await adminHooks.letterChanged(l.ownerId, beforePhotoDel, adminIndex.snapOf(l));
       return send(res, 200, { letter: publicLetter(l) });
     }
     if (route === 'photo-owner') { // owner preview of own photo
@@ -1202,8 +1219,11 @@ module.exports = async (req, res) => {
       }
       await store.del(attPath);
       fresh.attempts = { count: 0, lockedUntil: 0 };
+      const beforeOpen = adminIndex.snapOf(fresh);
       if (!fresh.openedAt) { fresh.openedAt = Date.now(); fresh.status = 'opened'; }
       await store.putJSON(letterPath(fresh.id), fresh);
+      if (!beforeOpen.opened)
+        await adminHooks.letterChanged(fresh.ownerId, beforeOpen, adminIndex.snapOf(fresh));
       Object.assign(l, fresh); // serve the newest content/style/photos
       await applyPhotoPolicy(l); // 24h picture clock / lazy erase
       return send(res, 200, recipientLetterPayload(l));
@@ -1235,9 +1255,11 @@ module.exports = async (req, res) => {
       const t = { letterId: found.letter.id };
       const b = await readBody(req);
       const rid = id();
-      await store.putJSON(`reports/${rid}.json`, {
+      const report = {
         id: rid, letterId: t.letterId, reason: String(b.reason || 'Reported by recipient').slice(0, 1000), createdAt: Date.now(),
-      });
+      };
+      await store.putJSON(`reports/${rid}.json`, report);
+      await adminHooks.reportAdded(report);
       return send(res, 200, { ok: true });
     }
 
@@ -1318,6 +1340,7 @@ module.exports = async (req, res) => {
       if (b.displayName !== undefined)
         prof.displayName = String(b.displayName).trim().replace(/\s+/g, ' ').slice(0, 80) || null;
       if (b.bio !== undefined) prof.bio = String(b.bio).trim().slice(0, 200);
+      const wasPublic = prof.visibility === 'public';
       if (b.visibility !== undefined) {
         if (!['public', 'private'].includes(b.visibility)) return send(res, 400, { error: 'Bad visibility.' });
         prof.visibility = b.visibility;
@@ -1331,9 +1354,11 @@ module.exports = async (req, res) => {
       }
       prof.updatedAt = Date.now();
       await store.putJSON(profilePath(u.uid), prof);
+      await adminHooks.profileVisibility(wasPublic, prof.visibility === 'public');
       if (prof.displayName !== undefined && prof.displayName !== u.record.displayName) {
         u.record.displayName = prof.displayName;
         await store.putJSON(userPath(u.email), u.record);
+        await adminHooks.accountName(u.uid, prof.displayName);
       }
       return send(res, 200, { profile: { ...publicProfile(prof), directFrom: prof.directFrom } });
     }
@@ -1442,6 +1467,7 @@ module.exports = async (req, res) => {
         copy.photos.push(entry);
       }
       await store.putJSON(letterPath(copy.id), copy);
+      await adminHooks.letterChanged(senderUid, null, adminIndex.snapOf(copy));
       return copy;
     }
     const sd = /^letters\/([\w-]+)\/send-direct$/.exec(route);
@@ -1532,10 +1558,12 @@ module.exports = async (req, res) => {
         await store.putJSON(blockPath(u.uid, item.fromUid), block);
         if (b.action === 'report') {
           const rid = id();
-          await store.putJSON(`reports/${rid}.json`, { id: rid, kind: 'direct-letter',
+          const report = { id: rid, kind: 'direct-letter',
             inboxId: item.id, letterId: item.letterId, reporterUid: u.uid,
             reportedUid: item.fromUid, reason: String(b.reason || '').slice(0, 500),
-            createdAt: Date.now() });
+            createdAt: Date.now() };
+          await store.putJSON(`reports/${rid}.json`, report);
+          await adminHooks.reportAdded(report);
         }
         return send(res, 200, { ok: true, state: item.state });
       }
@@ -1554,7 +1582,15 @@ module.exports = async (req, res) => {
       if (!l) return send(res, 404, { error: 'This letter was deleted.', code: 'NOT_FOUND' });
       item.openedAt = item.openedAt || Date.now();
       await store.putJSON(inboxItemPath(u.uid, item.id), item);
-      if (!l.openedAt) { l.openedAt = Date.now(); l.status = 'opened'; }
+      const beforeDirectOpen = adminIndex.snapOf(l);
+      if (!l.openedAt) {
+        l.openedAt = Date.now(); l.status = 'opened';
+        // Persist: previously openedAt was only saved when photos existed
+        // (via applyPhotoPolicy), so direct opens of photo-less letters
+        // never counted as opened.
+        await store.putJSON(letterPath(l.id), l);
+        await adminHooks.letterChanged(l.ownerId, beforeDirectOpen, adminIndex.snapOf(l));
+      }
       await applyPhotoPolicy(l);
       return send(res, 200, { state: item.state, item: publicInboxItem(item),
         letter: recipientLetterPayload(l, { anonymous: !!item.anonymous }) });
@@ -1636,7 +1672,11 @@ module.exports = async (req, res) => {
           erasedPhotos += await eraseLetterPhotos(l); erasedLetters++;
         }
       }
-      return send(res, 200, { ok: true, scanned, erasedLetters, erasedPhotos });
+      // Daily Admin-index reconcile: repairs any incremental drift.
+      let index = null;
+      try { index = (await adminIndex.rebuild()).index; }
+      catch (e) { console.error('admin-index cron rebuild failed', e && e.message); }
+      return send(res, 200, { ok: true, scanned, erasedLetters, erasedPhotos, index });
     }
     // ---------- business templates (template once, small customer rows) ----------
     const TEMPLATES=[
@@ -1722,6 +1762,7 @@ module.exports = async (req, res) => {
           await store.putJSON(`letter-owners/${u.uid}/${letter.id}.json`,{letterId:letter.id});
           sent.push({name:c.name,email:c.email||null,letterId:letter.id,token});
         }
+        await adminHooks.lettersPublished(u.uid, sent.length, 0);
         return send(res,200,{campaign,quota:await quota(u),sent});
       }catch(e){ await store.del(reservation); throw e; }
     }
@@ -1737,6 +1778,7 @@ module.exports = async (req, res) => {
       const p = `stats/visits/${day}.json`;
       const cur = await store.getJSON(p);
       await store.putJSON(p, { day, count: (cur && cur.count || 0) + 1 });
+      await adminHooks.visit(day);
       await recordGeo('visitors', req);
       return send(res, 200, { ok: true, counted: true });
     }
@@ -1754,150 +1796,74 @@ module.exports = async (req, res) => {
       const b = await readBody(req).catch(() => ({}));
       try {
         const summary = await blobMigrate.migrateAll(store, { dryRun: b.dryRun !== false });
-        return send(res, 200, { ok: true, summary });
+        let index = null;
+        if (b.dryRun === false) {
+          try { index = (await adminIndex.rebuild()).index; }
+          catch (e) { console.error('admin-index rebuild after migration failed', e && e.message); }
+        }
+        return send(res, 200, { ok: true, summary, index });
       } catch (e) {
         console.error('blob migration failed', e && e.message);
         return send(res, 503, { error: 'Legacy Blob storage is unavailable.',
           code: 'BLOB_UNAVAILABLE', detail: String(e && e.message || e).slice(0, 500) });
       }
     }
-    if (route === 'admin/overview') {
+    if (route.startsWith('admin/') &&
+        ['admin/overview', 'admin/stats', 'admin/accounts', 'admin/reports'].includes(route)) {
+      // Admin reads ONLY the summary index (lib/admin-index.js): totals,
+      // sharded account rows (paginated) and report rows. The source
+      // collections are scanned only for the one-time backfill, a manual
+      // Refresh (refresh=1), background drift repair, or the daily cron.
       const u = await currentUser(req);
       if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
-      const force = url.searchParams.get('refresh') === '1';
-      // Persistent cache in the store itself: a cold instance previously
-      // had to re-scan ~900 documents (one RPC each) before Admin could
-      // render, and any single RPC failure failed the whole page. Serve
-      // the cached overview instantly, refresh in the background call.
-      const CACHE_PATH = 'stats/admin-overview-cache.json';
-      if (!force) {
-        if (adminOverviewCache.data && Date.now() - adminOverviewCache.at < 60000)
-          return send(res, 200, adminOverviewCache.data);
-        const cached = await store.getJSON(CACHE_PATH).catch(() => null);
-        if (cached && cached.stats && Array.isArray(cached.accounts)) {
-          const stale = !cached.generatedAt || Date.now() - cached.generatedAt > 5 * 60e3;
-          const data = { ...cached, stale };
-          adminOverviewCache = { at: Date.now(), data };
-          return send(res, 200, data);
-        }
-      }
-      const [visitPaths, userPaths, letterPaths, reportPaths, unamePaths, profPaths] =
-        await Promise.all(['stats/visits/','users/','letters/','reports/','usernames/','profiles/']
-          .map(x => store.list(x)));
-      // One bounded pool across ALL collections (was 20 per collection =
-      // ~100 concurrent RPCs), retry once, tolerate individual failures.
-      const safeGet = async x => { try { return await store.getJSON(x); }
-        catch (e) { try { return await store.getJSON(x); } catch (e2) { return null; } } };
-      const groups = { visits: visitPaths, users: userPaths, letters: letterPaths,
-        reports: reportPaths, profiles: profPaths };
-      const jobs = Object.entries(groups).flatMap(([k, paths]) => paths.map(x => [k, x]));
-      const fetched = await mapLimit(jobs, 30, ([k, x]) => safeGet(x));
-      const docs = { visits: [], users: [], letters: [], reports: [], profiles: [] };
-      let missing = 0;
-      jobs.forEach(([k], i) => { if (fetched[i]) docs[k].push(fetched[i]); else missing++; });
       const [geoVisitors, geoAccounts] = await Promise.all([
         store.getJSON('stats/geo/visitors.json').catch(() => null),
         store.getJSON('stats/geo/accounts.json').catch(() => null)]);
-      const byDay = {}; let visits = 0;
-      for (const v of docs.visits) if (v && v.day) { byDay[v.day] = v.count || 0; visits += v.count || 0; }
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
-      let letters = 0, draft = 0, published = 0, opened = 0, photos = 0; const counts = {};
-      for (const l of docs.letters) { if (!l) continue;
-        letters++; photos += (l.photos || []).length;
-        if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
-        if (l.ownerId) { const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
-          c.letters++; if (isPublished(l)) c.published++; if (l.openedAt) c.opened++; } }
-      let profilesWithUsername = 0, publicProfiles = 0;
-      for (const pr of docs.profiles) { if (!pr) continue;
-        if (pr.username) profilesWithUsername++;
-        if (pr.visibility === 'public') publicProfiles++; }
-      const accounts = docs.users.filter(a => a && a.email).map(a => {
-        const c = counts[a.id] || { letters: 0, published: 0, opened: 0 };
-        return { name: a.displayName || null, email: a.email, joinedAt: a.createdAt || null,
-          lastActiveAt: a.lastActiveAt || null, letters: c.letters, published: c.published, opened: c.opened };
-      }).sort((x, y) => (y.joinedAt || 0) - (x.joinedAt || 0));
-      const data = { generatedAt: Date.now(), stale: false, missing,
-        stats: { visits, visitsToday: byDay[today] || 0,
-          visitsLast7Days: Object.entries(byDay).sort().slice(-7).map(([day, count]) => ({ day, count })),
-          users: userPaths.length, letters, draft, published, opened, photos,
-          reports: reportPaths.length,
-          usernames: { registered: unamePaths.length, profiles: profPaths.length, profilesWithUsername, publicProfiles },
-          locations: { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) } },
-        accounts,
-        reports: docs.reports.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt) };
-      adminOverviewCache = { at: Date.now(), data };
-      // Persist for cold instances; a cache-write failure must not fail Admin.
-      await store.putJSON(CACHE_PATH, data).catch(() => {});
-      return send(res, 200, data);
-    }
-    if (route === 'admin/stats') {
-      const u = await currentUser(req);
-      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
-      const byDay = {};
-      let visits = 0;
-      for (const s of await Promise.all((await store.list('stats/visits/')).map(p => store.getJSON(p)))) {
-        if (s && s.day) { byDay[s.day] = s.count || 0; visits += s.count || 0; }
+      const geo = { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) };
+      const pageSize = Math.min(500, Math.max(1, Number(url.searchParams.get('pageSize')) || 100));
+      const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+      const paginate = rows => {
+        const total = rows.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const p = Math.min(page, totalPages);
+        return { accounts: rows.slice((p - 1) * pageSize, p * pageSize)
+            .map(({ uid, ...rest }) => rest),
+          pagination: { page: p, pageSize, total, totalPages, hasMore: p < totalPages } };
+      };
+      let overview = null;
+      if (url.searchParams.get('refresh') !== '1')
+        overview = await adminIndex.readOverview({ page, pageSize, geo });
+      if (!overview && url.searchParams.get('refresh') !== '1') {
+        // Index not built yet: serve the previous persistent cache
+        // instantly (if any) and let the client background-refresh,
+        // which performs the one-time backfill off the critical path.
+        const cached = await store.getJSON('stats/admin-overview-cache.json').catch(() => null);
+        if (cached && cached.stats && Array.isArray(cached.accounts)) {
+          const { accounts, pagination } = paginate(cached.accounts);
+          overview = { ...cached, accounts, pagination, stale: true,
+            index: { builtAt: null, drift: ['not-built'] } };
+        }
       }
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
-      const last7 = Object.entries(byDay).sort().slice(-7).map(([day, count]) => ({ day, count }));
-      const users = (await store.list('users/')).length;
-      const reports = (await store.list('reports/')).length;
-      let letters = 0, draft = 0, published = 0, opened = 0, photos = 0;
-      for (const l of await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)))) { if (!l) continue;
-        letters++; photos += (l.photos || []).length;
-        if (l.openedAt) opened++; else if (isPublished(l)) published++; else draft++;
+      if (!overview) {
+        const rebuilt = await adminIndex.rebuild();
+        const { accounts, pagination } = paginate(rebuilt.rows);
+        overview = { generatedAt: Date.now(), stale: false,
+          stats: adminIndex.shapeStats(rebuilt.meta, geo),
+          accounts, reports: rebuilt.reports, pagination, index: rebuilt.index };
       }
-      // Username health: counts only, no emails/usernames exposed.
-      const unamePaths = await store.list('usernames/');
-      const profPaths = await store.list('profiles/');
-      let profilesWithUsername = 0, publicProfiles = 0;
-      for (const pr of await Promise.all(profPaths.map(x => store.getJSON(x)))) {
-        if (!pr) continue;
-        if (pr.username) profilesWithUsername++;
-        if (pr.visibility === 'public') publicProfiles++;
+      if (route === 'admin/stats') {
+        const byDay = (await adminIndex.readMeta().catch(() => null))?.visitsByDay || {};
+        return send(res, 200, { stats: { ...overview.stats,
+          visitsByDay: Object.entries(byDay).sort().map(([day, count]) => ({ day, count })) } });
       }
-      const usernames = { registered: unamePaths.length, profiles: profPaths.length,
-        profilesWithUsername, publicProfiles };
-      const [geoVisitors, geoAccounts] = await Promise.all([
-        store.getJSON('stats/geo/visitors.json'), store.getJSON('stats/geo/accounts.json')]);
-      return send(res, 200, { stats: {
-        visits, visitsToday: byDay[today] || 0, visitsLast7Days: last7,
-        visitsByDay: Object.entries(byDay).sort().map(([day, count]) => ({ day, count })),
-        users, letters, draft, published, opened, photos, reports, usernames,
-        locations: { visitors: topGeo(geoVisitors), accounts: topGeo(geoAccounts) },
-      } });
-    }
-    if (route === 'admin/accounts') {
-      // Admin-only account list for support/abuse: name/email/joined/activity
-      // and letter COUNTS only — never letter content, recipient or hashes.
-      const u = await currentUser(req);
-      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
-      const counts = {};
-      for (const l of await Promise.all((await store.list('letters/')).map(p => store.getJSON(p)))) { if (!l || !l.ownerId) continue;
-        const c = counts[l.ownerId] || (counts[l.ownerId] = { letters: 0, published: 0, opened: 0 });
-        c.letters++;
-        if (isPublished(l)) c.published++;
-        if (l.openedAt) c.opened++;
+      if (route === 'admin/accounts') {
+        // Legacy endpoint: full account list from the summary shards.
+        const rows = await adminIndex.readAllRows();
+        return send(res, 200, { accounts: rows.map(({ uid, ...rest }) => rest) });
       }
-      const accounts = [];
-      for (const a of await Promise.all((await store.list('users/')).map(p => store.getJSON(p)))) { if (!a || !a.email) continue;
-        const c = counts[a.id] || { letters: 0, published: 0, opened: 0 };
-        accounts.push({
-          name: a.displayName || null,
-          email: a.email,
-          joinedAt: a.createdAt || null,
-          lastActiveAt: a.lastActiveAt || null,
-          letters: c.letters, published: c.published, opened: c.opened,
-        });
-      }
-      accounts.sort((x, y) => (y.joinedAt || 0) - (x.joinedAt || 0));
-      return send(res, 200, { accounts });
-    }
-    if (route === 'admin/reports') {
-      const u = await currentUser(req);
-      if (!u || u.email !== ADMIN_EMAIL) return send(res, 403, { error: 'Admin only.' });
-      const reports = (await Promise.all((await store.list('reports/')).map(p => store.getJSON(p)))).filter(Boolean);
-      return send(res, 200, { reports: reports.sort((a, b) => b.createdAt - a.createdAt) });
+      if (route === 'admin/reports')
+        return send(res, 200, { reports: overview.reports });
+      return send(res, 200, overview);
     }
     return send(res, 404, { error: 'Not found.' });
   } catch (e) {
@@ -1938,10 +1904,12 @@ async function deleteLetter(l) {
   // Cascade: replies, reports and lockout records die with the letter.
   for (const p of await store.list(`replies/${l.id}/`)) await store.del(p);
   for (const p of await store.list(`attempts/${l.id}/`)) await store.del(p);
+  let removedReports = 0;
   for (const p of await store.list('reports/')) {
     const r = await store.getJSON(p);
-    if (r && r.letterId === l.id) await store.del(p);
+    if (r && r.letterId === l.id) { await store.del(p); removedReports++; }
   }
+  await adminHooks.reportsRemovedForLetter(l.id, removedReports);
   for (const d of l.directDeliveries || []) {
     if (d.uid && d.itemId) await store.del(inboxItemPath(d.uid, d.itemId));
     if (d.copyLetterId && d.copyLetterId !== l.id) {
@@ -1951,6 +1919,7 @@ async function deleteLetter(l) {
   }
   if (l.ownerId) await store.del(`letter-owners/${l.ownerId}/${l.id}.json`);
   await store.del(letterPath(l.id));
+  await adminHooks.letterChanged(l.ownerId, adminIndex.snapOf(l), null);
 }
 // Owner index (letter-owners/<uid>/<letterId>) so list/inbox/dashboard/
 // delete don't scan every letter. Legacy letters must be backfilled once

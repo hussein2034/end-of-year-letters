@@ -131,72 +131,8 @@ function showOldAccountPopup(email,onCreate) {
   overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
   overlay.querySelector('#legacy-primary').focus();
 }
-/* Milestone video popup — 24h only: 2026-12-27 17:09 WAT to
-   2026-12-28 17:09 WAT (16:09 UTC). Once per browser; never interrupts
-   a recipient opening their letter. */
-const MILESTONE_POPUP={start:Date.parse('2026-12-27T16:09:00Z'),end:Date.parse('2026-12-28T16:09:00Z'),
-  key:'milestone-popup-2026-12-27-seen'};
-let milestonePopupQueued=false;
-function maybeShowMilestonePopup(){
-  const now=Date.now();
-  if(now<MILESTONE_POPUP.start||now>=MILESTONE_POPUP.end) return;
-  if(isRecipientRoute()||milestonePopupQueued||document.querySelector('.milestone-overlay')) return;
-  try{ if(localStorage.getItem(MILESTONE_POPUP.key)) return; }catch(e){}
-  milestonePopupQueued=true;
-  setTimeout(()=>{
-    milestonePopupQueued=false;
-    if(Date.now()>=MILESTONE_POPUP.end||isRecipientRoute()) return;
-    if(document.querySelector('.guide-overlay,.milestone-overlay')) return;
-    try{ if(localStorage.getItem(MILESTONE_POPUP.key)) return; }catch(e){}
-    const overlay=document.createElement('div'); overlay.className='milestone-overlay';
-    overlay.innerHTML=`<div class="milestone-card" role="dialog" aria-modal="true" aria-label="Thank you — 202 letters and 100 first users in 28 hours">
-      <button class="milestone-close" type="button" aria-label="Close">✕</button>
-      <video class="milestone-video"
-        muted loop playsinline preload="metadata" aria-label="Thank you video: 202 letters and 100 first users in 28 hours"></video>
-      <button class="milestone-sound" type="button" aria-pressed="false">🔇 Sound on</button>
-      <div class="milestone-body">
-        <p class="milestone-title">202 letters. 100 first users. 28 hours. Thank you! 💌</p>
-        <button class="btn milestone-cta" type="button">Create your letter now</button>
-      </div></div>`;
-    document.body.appendChild(overlay);
-    document.body.classList.add('scroll-locked');
-    const video=overlay.querySelector('.milestone-video');
-    const soundBtn=overlay.querySelector('.milestone-sound');
-    const close=()=>{
-      try{ localStorage.setItem(MILESTONE_POPUP.key,String(Date.now())); }catch(e){}
-      video.pause(); overlay.remove();
-      if(!document.querySelector('.guide-overlay')) document.body.classList.remove('scroll-locked');
-    };
-    overlay.querySelector('.milestone-close').onclick=close;
-    overlay.addEventListener('click',e=>{ if(e.target===overlay) close(); });
-    overlay.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
-    soundBtn.onclick=()=>{
-      video.muted=!video.muted;
-      soundBtn.textContent=video.muted?'🔇 Sound on':'🔊 Sound off';
-      soundBtn.setAttribute('aria-pressed',String(!video.muted));
-      if(video.paused) video.play().catch(()=>{});
-    };
-    video.onclick=()=>{ if(video.paused) video.play().catch(()=>{}); else video.pause(); };
-    overlay.querySelector('.milestone-cta').onclick=()=>{
-      close();
-      // Visitors can start writing without an account; sign-up is asked
-      // only to save/publish. Signed-in users go straight to Create.
-      if(location.hash!=='#/write') location.hash='#/write';
-    };
-    const startVideo=()=>{
-      if(!overlay.isConnected) return;
-      if(window.MILESTONE_POSTER) video.poster=window.MILESTONE_POSTER;
-      if(window.MILESTONE_VIDEO) video.src=window.MILESTONE_VIDEO;
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(()=>{});
-    };
-    if(window.MILESTONE_VIDEO) startVideo();
-    else { const s=document.createElement('script'); s.src='/milestone-video.js?v=20261227'; s.async=true;
-      s.onload=startVideo; document.head.appendChild(s); }
-    overlay.querySelector('.milestone-close').focus({preventScroll:true});
-  },600);
-}
 /* Username announcement popup — once per browser, never on recipient
-   letter links. Queues behind milestone/guide popups. */
+   letter links. Queues behind guide popup. */
 const USERNAME_POPUP_KEY='username-popup-2026-12-28-seen';
 let usernamePopupQueued=false;
 function maybeShowUsernamePopup(){
@@ -207,7 +143,7 @@ function maybeShowUsernamePopup(){
     usernamePopupQueued=false;
     if(isRecipientRoute()) return;
     try{ if(localStorage.getItem(USERNAME_POPUP_KEY)) return; }catch(e){}
-    if(document.querySelector('.guide-overlay,.milestone-overlay')){
+    if(document.querySelector('.guide-overlay')){
       setTimeout(maybeShowUsernamePopup,1200); return;
     }
     const overlay=document.createElement('div'); overlay.className='username-pop-overlay';
@@ -236,7 +172,7 @@ function maybeShowUsernamePopup(){
     const close=()=>{
       try{ localStorage.setItem(USERNAME_POPUP_KEY,String(Date.now())); }catch(e){}
       overlay.remove();
-      if(!document.querySelector('.guide-overlay,.milestone-overlay')) document.body.classList.remove('scroll-locked');
+      if(!document.querySelector('.guide-overlay')) document.body.classList.remove('scroll-locked');
     };
     overlay.querySelector('.username-pop-close').onclick=close;
     overlay.querySelector('.username-pop-later').onclick=close;
@@ -434,7 +370,7 @@ async function boot() {
   }
   me = (st && st.user) || null;
   if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
-  dismissWelcome(); maybeShowMilestonePopup(); maybeShowUsernamePopup(); idleLoadPlus();
+  dismissWelcome(); maybeShowUsernamePopup(); idleLoadPlus();
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {
@@ -457,7 +393,7 @@ function route() {
   ({ '': landing, home, write: () => editor(null), auth, dashboard, photos: photosPage, profile, inbox, notifications, business, guide: () => { home(); setTimeout(()=>startGuide(0),50); }, edit: () => editor(arg),
      privacy, admin, birthdays: birthdaysSoon, reset: () => resetPassword(arg), l: () => recipient(cleanToken(arg)) }[page] || landing)();
   scrollTo(0, 0);
-  maybeShowMilestonePopup(); maybeShowUsernamePopup();
+  maybeShowUsernamePopup();
   if(me&&window.LettersPlus){LettersPlus.enhanceNav();LettersPlus.placeIndicator(true);LettersPlus.refreshBadge();} else if(me) idleLoadPlus();
 }
 
@@ -1026,12 +962,17 @@ function privacy() {
 
 /* admin stats + accounts + reports (counts and account details only,
    never letter content, recipient or password) */
-async function admin(forceRefresh) {
+async function admin(forceRefresh, page = 1, priorAccounts = []) {
   const seq = routeSeq;
-  if (!forceRefresh) skeleton('grid','profile');
+  if (!forceRefresh && page === 1) skeleton('grid','profile');
+  const scrollY = window.scrollY;
   try {
-    const overview = await api(forceRefresh ? 'admin/overview?refresh=1' : 'admin/overview');
-    const { stats, accounts, reports } = overview;
+    const overview = await api(
+      `admin/overview?page=${page}&pageSize=100${forceRefresh ? '&refresh=1' : ''}`);
+    const { stats, reports } = overview;
+    const accounts = priorAccounts.concat(overview.accounts || []);
+    const pagination = overview.pagination ||
+      { page: 1, total: accounts.length, hasMore: false };
     if (seq !== routeSeq) return;
     const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined,
       { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -1060,8 +1001,9 @@ async function admin(forceRefresh) {
         no IP addresses, never tied to an account or email.${since ? ` Counting since ${fmtDate(since)}; earlier visits and accounts cannot be backfilled.` : ' Counting starts with the next visit or signup.'}</p>
         ${block('Visitors by location', L.visitors)}${block('Accounts by location', L.accounts)}`; })()}
       <p class="note">Pageviews/referrers: Vercel dashboard → end-of-year-letters → Analytics.</p>
-      <h2>Accounts (${accounts.length})</h2>
-      <button class="btn" id="downloadAccountsCsv" ${accounts.length ? '' : 'disabled'}>Download CSV</button>
+      <h2>Accounts (${pagination.total})</h2>
+      <button class="btn" id="downloadAccountsCsv" ${pagination.total ? '' : 'disabled'}>Download CSV</button>
+      <button class="btn ghost" id="refreshAdmin">Refresh</button>
       <p class="note">Name, email, joined, last active and letter counts only.</p>
       ${accounts.length ? accounts.map(a => `<div class="card">
         <strong>${a.name ? esc(a.name) : esc(a.email.split('@')[0]) + ' <span class="note">(no name given)</span>'}</strong><br>
@@ -1069,15 +1011,40 @@ async function admin(forceRefresh) {
         <p class="note">Joined ${fmtDate(a.joinedAt)} · Last active ${fmtDate(a.lastActiveAt)}<br>
         ${a.letters} letter${a.letters === 1 ? '' : 's'} · ${a.published} published · ${a.opened} opened</p></div>`).join('')
         : '<p class="sub">No accounts yet.</p>'}
+      ${pagination.hasMore ? `<button class="btn ghost" id="loadMoreAccounts">Load more accounts (${accounts.length} of ${pagination.total})</button>` : ''}
       <p class="note">Account names/emails are visible to the admin only, for support and abuse
       prevention. Letter content and recipients are never shown here.</p>
       <h2>Reports</h2>${reports.length ? reports.map(r=>`<div class="card">
       <strong>${new Date(r.createdAt).toLocaleString()}</strong><p>${esc(r.reason)}</p>
       <p class="note">Letter ${esc(r.letterId)}</p></div>`).join('') : '<p class="sub">No reports. 🎉</p>'}
       <a class="btn ghost" href="#/dashboard">Back</a></div>`;
-    if (overview.stale && !forceRefresh) setTimeout(() => { if (seq === routeSeq) admin(true).catch(() => {}); }, 300);
+    if (page > 1) window.scrollTo(0, scrollY);
+    if (overview.stale && !forceRefresh && page === 1)
+      setTimeout(() => { if (seq === routeSeq) admin(true).catch(() => {}); }, 300);
+    const refreshBtn = document.getElementById('refreshAdmin');
+    if (refreshBtn) refreshBtn.onclick = () => admin(true).catch(() => {});
+    const moreBtn = document.getElementById('loadMoreAccounts');
+    if (moreBtn) moreBtn.onclick = () => {
+      moreBtn.disabled = true; moreBtn.textContent = 'Loading…';
+      admin(false, pagination.page + 1, accounts).catch(() => {});
+    };
     const csvBtn = document.getElementById('downloadAccountsCsv');
-    if (csvBtn) csvBtn.onclick = () => {
+    if (csvBtn) csvBtn.onclick = async () => {
+      // CSV always exports every account: fetch all summary pages.
+      let allAccounts = accounts;
+      if (pagination.hasMore) {
+        csvBtn.disabled = true; csvBtn.textContent = 'Preparing CSV…';
+        try {
+          allAccounts = [];
+          let p = 1, more = true;
+          while (more) {
+            const o = await api(`admin/overview?page=${p}&pageSize=500`);
+            allAccounts = allAccounts.concat(o.accounts || []);
+            more = !!(o.pagination && o.pagination.hasMore); p++;
+          }
+        } catch (e) { allAccounts = accounts; }
+        csvBtn.disabled = false; csvBtn.textContent = 'Download CSV';
+      }
       // Client-side from the admin-gated accounts data above: no letter
       // content, recipient or PIN ever reaches this export.
       const cell = v => {
@@ -1087,7 +1054,7 @@ async function admin(forceRefresh) {
       };
       const iso = t => t ? new Date(t).toISOString() : '';
       const rows = [['Name','Email','Joined','Last active','Letters total','Letters published','Letters opened'],
-        ...accounts.map(a => [a.name || '', a.email, iso(a.joinedAt), iso(a.lastActiveAt),
+        ...allAccounts.map(a => [a.name || '', a.email, iso(a.joinedAt), iso(a.lastActiveAt),
           a.letters, a.published, a.opened])];
       const csv = '\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

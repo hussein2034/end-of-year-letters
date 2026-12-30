@@ -14,7 +14,7 @@ check('CTA goes to profile when signed in', /if\(me\)\{ location\.hash='#\/profi
 check('visitor CTA returns to profile after auth', popup.includes("localStorage.setItem('after-auth','#/profile')") && /afterAuth/.test(app), true);
 check('once per browser key checked and set', /localStorage\.getItem\(USERNAME_POPUP_KEY\)/.test(popup) && /localStorage\.setItem\(USERNAME_POPUP_KEY/.test(popup), true);
 check('recipient routes excluded', /if\(isRecipientRoute\(\)\|\|usernamePopupQueued/.test(popup), true);
-check('queues behind other popups', /\.guide-overlay,\.milestone-overlay/.test(popup), true);
+check('queues behind other popups', /\.guide-overlay/.test(popup), true);
 check('SVG illustration, no emoji in popup', /<svg viewBox="0 0 220 132"/.test(popup) && !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(popup), true);
 check('wired in boot and route', (app.match(/maybeShowUsernamePopup\(\)/g) || []).length >= 3, true);
 check('styles present', /\.username-pop-overlay\{/.test(css) && /\.username-pop-card\{/.test(css), true);

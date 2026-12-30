@@ -10,5 +10,5 @@ check('inline CSS animation, no asset load', /@keyframes welcome-seal/.test(html
 check('not black/blank background', /#welcome\{[^}]*radial-gradient/.test(html)&&!/#welcome\{[^}]*#000/.test(html));
 check('reduced motion disables animation', /prefers-reduced-motion:reduce\)\{#welcome/.test(html)&&/animation:none!important/.test(html));
 check('dismiss fast with hard cap', /780-\(performance\.now/.test(app)&&/setTimeout\(dismissWelcome,1150\)/.test(app));
-check('boot dismisses welcome', /dismissWelcome\(\); maybeShowMilestonePopup/.test(app));
+check('boot dismisses welcome', /dismissWelcome\(\); maybeShowUsernamePopup/.test(app));
 console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);
