@@ -1,4 +1,8 @@
+'use client';
+
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Filter } from 'lucide-react';
 import { Badge, Button, Card, Field, Notice, SelectField, type BadgeTone } from '@letters/ui';
 import { buttonClassName } from '@letters/ui/classes';
@@ -13,10 +17,9 @@ import {
   tdClass,
   thClass,
 } from '@/components/AdminShell';
-import { SETUP_MESSAGE, isSchemaMissing, requireAdminPage } from '@/lib/auth';
+import { AdminSkeleton } from '@/components/AdminSkeleton';
+import { SETUP_MESSAGE, isSchemaMissing, useAdminGuard } from '@/lib/auth';
 import { formatDate, pageRange, parsePage, sanitizeSearch, totalPages } from '@/lib/pagination';
-
-export const dynamic = 'force-dynamic';
 
 const STATUSES = ['all', 'draft', 'published', 'revoked', 'archived'] as const;
 
@@ -41,17 +44,88 @@ interface LetterRow {
   updated_at: string;
 }
 
+interface LettersData {
+  rows: LetterRow[];
+  count: number | null;
+  error: { code?: string; message: string } | null;
+  owners: Map<string, { email: string; username: string | null }>;
+}
+
 /**
  * Letters oversight. Deliberately selects metadata only — message bodies are
  * never loaded by default in admin. Investigating a specific reported letter's
  * content is a separate, audited decision, not a list view.
  */
-export default async function LettersPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; status?: string; page?: string }>;
-}) {
-  const ctx = await requireAdminPage('/letters');
+function LettersInner() {
+  const ctx = useAdminGuard('/letters');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const q = sanitizeSearch(searchParams.get('q') ?? undefined);
+  const rawStatus = searchParams.get('status');
+  const status = STATUSES.includes(rawStatus as (typeof STATUSES)[number]) ? (rawStatus as string) : 'all';
+  const page = parsePage(searchParams.get('page') ?? undefined);
+  const [data, setData] = useState<LettersData | null>(null);
+
+  useEffect(() => {
+    if (ctx.status !== 'ok') return;
+    const { supabase } = ctx;
+    const { from, to } = pageRange(page);
+    let cancelled = false;
+    setData(null);
+
+    (async () => {
+      let query = supabase
+        .from('letters')
+        .select('id,legacy_id,owner_id,recipient_name,opening_style,status,is_business,template_key,opened_at,created_at,updated_at', {
+          count: 'exact',
+        })
+        .order('created_at', { ascending: false })
+        .range(from, to);
+      if (status !== 'all') query = query.eq('status', status);
+      if (q) query = query.ilike('recipient_name', `%${q}%`);
+
+      const { data: letterRows, count, error } = await query;
+      const rows = (letterRows ?? []) as LetterRow[];
+
+      const ownerIds = [...new Set(rows.map((r) => r.owner_id))];
+      const owners = new Map<string, { email: string; username: string | null }>();
+      if (!error && ownerIds.length > 0) {
+        const { data: profiles } = await supabase.from('profiles').select('id,email,username').in('id', ownerIds);
+        for (const p of (profiles ?? []) as { id: string; email: string; username: string | null }[]) owners.set(p.id, p);
+      }
+
+      if (!cancelled) {
+        setData({ rows, count, error: error ? { code: error.code, message: error.message } : null, owners });
+      }
+    })().catch((err: unknown) => {
+      if (!cancelled) {
+        setData({
+          rows: [],
+          count: null,
+          error: { message: err instanceof Error ? err.message : 'Could not load letters.' },
+          owners: new Map(),
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.status, q, status, page]);
+
+  function onFilter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = sanitizeSearch(String(form.get('q') ?? ''));
+    const nextStatus = String(form.get('status') ?? 'all');
+    const params = new URLSearchParams();
+    if (value) params.set('q', value);
+    params.set('status', nextStatus);
+    router.push(`/letters?${params.toString()}`);
+  }
+
+  if (ctx.status === 'loading' || (ctx.status === 'ok' && !data)) return <AdminSkeleton variant="table" />;
   if (ctx.status === 'setup') {
     return (
       <AdminShell title="Letters">
@@ -59,40 +133,16 @@ export default async function LettersPage({
       </AdminShell>
     );
   }
-  const params = await searchParams;
-  const q = sanitizeSearch(params.q);
-  const status = STATUSES.includes(params.status as (typeof STATUSES)[number]) ? (params.status as string) : 'all';
-  const page = parsePage(params.page);
-  const { from, to } = pageRange(page);
-
-  let query = ctx.supabase
-    .from('letters')
-    .select('id,legacy_id,owner_id,recipient_name,opening_style,status,is_business,template_key,opened_at,created_at,updated_at', {
-      count: 'exact',
-    })
-    .order('created_at', { ascending: false })
-    .range(from, to);
-  if (status !== 'all') query = query.eq('status', status);
-  if (q) query = query.ilike('recipient_name', `%${q}%`);
-
-  const { data, count, error } = await query;
-  const rows = (data ?? []) as LetterRow[];
-
-  const ownerIds = [...new Set(rows.map((r) => r.owner_id))];
-  const owners = new Map<string, { email: string; username: string | null }>();
-  if (!error && ownerIds.length > 0) {
-    const { data: profiles } = await ctx.supabase.from('profiles').select('id,email,username').in('id', ownerIds);
-    for (const p of (profiles ?? []) as { id: string; email: string; username: string | null }[]) owners.set(p.id, p);
-  }
-
+  const { rows, count, error, owners } = data as LettersData;
   const hrefFor = (p: number) =>
     `/letters?${new URLSearchParams({ ...(q ? { q } : {}), status, page: String(p) }).toString()}`;
 
   return (
     <AdminShell title="Letters" email={ctx.email}>
-      <Card padding="sm" className="mb-5">
-        <form method="get" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <Card padding="sm" className="admin-glass mb-5">
+        <form onSubmit={onFilter} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <Field
+            key={q}
             id="q"
             name="q"
             label="Search recipient"
@@ -101,7 +151,7 @@ export default async function LettersPage({
             placeholder="Recipient name"
             containerClassName="min-w-0 flex-1 sm:min-w-56 sm:max-w-sm"
           />
-          <SelectField id="status" name="status" label="Status" defaultValue={status} containerClassName="sm:w-44">
+          <SelectField key={status} id="status" name="status" label="Status" defaultValue={status} containerClassName="sm:w-44">
             {STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -120,7 +170,7 @@ export default async function LettersPage({
           </div>
         </form>
       </Card>
-      <Notice kind="info" className="mb-5">
+      <Notice kind="info" className="admin-notice-info mb-5 rounded-[20px]">
         Metadata only — letter message bodies are not shown here.
       </Notice>
 
@@ -144,7 +194,10 @@ export default async function LettersPage({
         />
       ) : (
         <>
-          <p className="mb-2 text-sm text-stone-600">{(count ?? rows.length).toLocaleString()} letter(s)</p>
+          <p className="mb-2.5 text-sm text-ink-soft">
+            <strong className="font-serif text-base text-burgundy-dark">{(count ?? rows.length).toLocaleString()}</strong>{' '}
+            letter(s)
+          </p>
           <TableWrap label="Letters">
             <table className={tableClass}>
               <thead>
@@ -164,8 +217,8 @@ export default async function LettersPage({
                   return (
                     <tr key={l.id}>
                       <td className={tdClass}>
-                        <span className="font-medium text-burgundy-dark">{l.recipient_name}</span>
-                        <span className="block break-all font-mono text-xs text-stone-500">{l.legacy_id ?? l.id}</span>
+                        <span className="font-semibold text-burgundy-dark">{l.recipient_name}</span>
+                        <span className="block break-all font-mono text-xs text-ink-mute">{l.legacy_id ?? l.id}</span>
                       </td>
                       <td className={`${tdClass} break-all`}>
                         {owner ? (owner.username ? `@${owner.username}` : owner.email) : l.owner_id}
@@ -183,8 +236,8 @@ export default async function LettersPage({
                           <Badge tone="burgundy">Personal</Badge>
                         )}
                       </td>
-                      <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(l.created_at)}</td>
-                      <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(l.opened_at)}</td>
+                      <td className={`${tdClass} whitespace-nowrap text-ink-soft`}>{formatDate(l.created_at)}</td>
+                      <td className={`${tdClass} whitespace-nowrap text-ink-soft`}>{formatDate(l.opened_at)}</td>
                     </tr>
                   );
                 })}
@@ -195,5 +248,13 @@ export default async function LettersPage({
         </>
       )}
     </AdminShell>
+  );
+}
+
+export default function LettersPage() {
+  return (
+    <Suspense fallback={<AdminSkeleton variant="table" />}>
+      <LettersInner />
+    </Suspense>
   );
 }

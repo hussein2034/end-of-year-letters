@@ -3,36 +3,40 @@
 @tailwind utilities;
 
 /*
- * Letters design tokens — mirrors tailwind.config.ts.
- * Cream #fff8e7 · burgundy #6b1229 / #5a0f1e · gold #c69c4a.
- * Desktop-first layout; at 375px these values reproduce the Figma frame
- * (cream ground, burgundy seal/buttons, gold accents, glass bottom nav).
+ * Letters design system — docs/DESIGN_SYSTEM_PDF.md (77pp PDF).
+ * Burgundy #5A0F1E · ink #2A0D12 · gold #C69C4A / #8A6A1F ·
+ * lined blush ground (vertical rules every 72px) · envelope cream #F3DFAE.
+ * Playfair Display headings, Figtree interface, Caveat handwritten labels.
+ * Glass cards/inputs: white .55–.7, blur, white border, warm shadow.
+ * Radius: inputs 12, cards 20–26, pill buttons/nav. Focus: 3px gold ring.
+ * Desktop-first; below lg the glass bottom nav is always present.
  */
+@layer base {
 :root {
-  --burgundy: #6b1229;
-  --burgundy-dark: #5a0f1e;
+  --burgundy: #5a0f1e;
+  --burgundy-dark: #4a0c1c;
   --burgundy-deep: #430b17;
+  --burgundy-soft: #8a2a44;
+  --ink: #2a0d12;
+  --ink-soft: #5c4750;
+  --ink-mute: #8a767e;
+  --gold: #c69c4a;
+  --gold-dark: #8a6a1f;
   --cream: #f8ecdc;
   --cream-deep: #f7ecd2;
   --cream-paper: #fffdf5;
-  --gold: #8a6a1f;
-  --gold-dark: #a67f33;
-  --ink: #2b0a12;
-  --ink-soft: #5c4750;
-  --ink-mute: #8a767e;
+  --envelope: #f3dfae;
+  --blush: #f6ddd2;
   --danger: #b91c1c;
-  --success: #047857;
-  --warning: #b45309;
-  --info: #0369a1;
-  --surface: rgba(255, 255, 255, 0.75);
-  --surface-strong: rgba(255, 255, 255, 0.92);
-  --border: rgba(107, 18, 41, 0.16);
-  --border-strong: rgba(107, 18, 41, 0.32);
-  --focus-ring: 0 0 0 3px rgba(198, 156, 74, 0.45);
-  --radius-field: 0.9rem;
-  --radius-card: 1.5rem;
-  --shadow-card: 0 8px 30px rgba(107, 18, 41, 0.08);
-  --shadow-glass: 0 12px 40px rgba(107, 18, 41, 0.18);
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.7);
+  --glass-bg-soft: rgba(255, 255, 255, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --warm-shadow: 0 18px 42px rgba(122, 74, 40, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --warm-shadow-sm: 0 8px 28px rgba(122, 74, 40, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --focus-ring: 0 0 0 3px rgba(198, 156, 74, 0.55);
+  --radius-field: 12px;
+  --radius-card: 24px;
   --shell-max: 80rem;
 }
 
@@ -41,12 +45,21 @@ html {
 }
 
 body {
-  background: linear-gradient(128deg,#f2d3cc 0%,#f7e3d3 34%,#f9eed9 62%,#f3e0b8 100%) fixed;
+  /* Lined blush paper: vertical rules every 72px over a warm blush wash. */
+  background:
+    repeating-linear-gradient(90deg, rgba(138, 106, 74, 0.08) 0 1px, transparent 1px 72px),
+    linear-gradient(128deg, #f2d3cc 0%, #f7e3d3 34%, #f9eed9 62%, #f3e0b8 100%);
+  background-attachment: fixed;
   color: var(--ink);
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-figtree), system-ui, sans-serif;
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-playfair), Georgia, serif;
+  color: var(--ink);
 }
 
 ::selection {
@@ -54,18 +67,69 @@ body {
   color: var(--burgundy-deep);
 }
 
-/* Visible keyboard focus everywhere; mouse focus stays quiet. */
+/* Visible keyboard focus everywhere: 3px gold ring. */
 :focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 3px solid rgba(198, 156, 74, 0.75);
   outline-offset: 2px;
 }
 
-/* ---- Form fields (input / textarea / select share .field) ---- */
+}
+
+@layer components {
+/* ---- Type motifs ---- */
+/* Eyebrow: 11px bold, .22em tracking, gold, uppercase. */
+.eyebrow {
+  font-family: var(--font-figtree), system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold-dark);
+}
+/* Caveat handwritten labels / signatures / polaroid captions. */
+.hand {
+  font-family: var(--font-caveat), cursive;
+  font-weight: 600;
+  color: var(--burgundy);
+}
+
+/* ---- Glass surfaces (cards, inputs, nav) ---- */
+.glass,
+.glass-card {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: var(--warm-shadow);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+}
+.glass-card {
+  border-radius: var(--radius-card);
+}
+.glass-soft {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-soft);
+  box-shadow: var(--warm-shadow-sm);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+
+/* Pressed state per spec. */
+.pressable {
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.pressable:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* ---- Form fields: glass inputs, radius 12 ---- */
 .field {
   width: 100%;
   border-radius: var(--radius-field);
-  border: 1px solid var(--border);
-  background: var(--surface-strong);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: var(--warm-shadow-sm);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
   color: var(--ink);
   padding: 0.72rem 1rem;
   font-size: 0.95rem;
@@ -77,11 +141,12 @@ body {
   color: var(--ink-mute);
 }
 .field:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  background: var(--glass-bg-strong);
 }
 .field:focus {
-  border-color: var(--burgundy);
-  box-shadow: var(--focus-ring);
+  border-color: rgba(198, 156, 74, 0.8);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--focus-ring), var(--warm-shadow-sm);
 }
 .field:disabled {
   opacity: 0.55;
@@ -89,24 +154,23 @@ body {
 }
 .field[aria-invalid='true'],
 .field-error {
-  border-color: var(--danger);
+  border-color: rgba(185, 28, 28, 0.65);
 }
 .field[aria-invalid='true']:focus,
 .field-error:focus {
   border-color: var(--danger);
-  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.22);
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.22), var(--warm-shadow-sm);
 }
 textarea.field {
   resize: vertical;
 }
 select.field {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b1229' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235a0f1e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.9rem center;
   padding-right: 2.6rem;
 }
-/* Compact selects (e.g. inline expiry picker) keep their small padding. */
 select.field.w-auto {
   padding-right: 2rem;
   background-position: right 0.6rem center;
@@ -124,28 +188,155 @@ input[type='radio']:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
-/* Native search clear button would duplicate SearchField's own clear. */
 input[type='search']::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
 }
 
-/* ---- Glass surfaces (top nav on desktop, bottom nav below lg) ---- */
-.glass {
-  border: 1px solid rgba(255,255,255,.85);
-  background: rgba(255,250,242,.62);
-  box-shadow: 0 18px 42px rgba(122,74,40,.20), inset 0 1px 0 #fff;
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
+/* ---- Letter motifs: airmail, letter paper, envelope, stamp, polaroid, seal ---- */
+/* Airmail stripe: burgundy/gold diagonal band (letter-paper top edge). */
+.airmail {
+  height: 10px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--burgundy) 0 14px,
+    var(--cream-paper) 14px 22px,
+    var(--gold) 22px 36px,
+    var(--cream-paper) 36px 44px
+  );
+}
+.letter-paper {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 31px, rgba(138, 106, 74, 0.07) 31px 32px),
+    linear-gradient(180deg, #fffdf5 0%, #fdf6e3 100%);
+  box-shadow: 0 22px 48px rgba(122, 74, 40, 0.22), inset 0 1px 0 #fff;
+  color: var(--ink);
+}
+.letter-paper::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 10px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--burgundy) 0 14px,
+    var(--cream-paper) 14px 22px,
+    var(--gold) 22px 36px,
+    var(--cream-paper) 36px 44px
+  );
+  pointer-events: none;
+}
+
+/* Envelope: cream #F3DFAE body with a folded flap. */
+.envelope {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(165deg, #f8e8c2 0%, var(--envelope) 55%, #ecd49c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 22px 48px rgba(122, 74, 40, 0.24), inset 0 1px 0 #fff;
+}
+.envelope::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 46%;
+  background: linear-gradient(160deg, rgba(90, 15, 30, 0.14), rgba(198, 156, 74, 0.2));
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.envelope::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 10px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--burgundy) 0 14px,
+    var(--cream-paper) 14px 22px,
+    var(--gold) 22px 36px,
+    var(--cream-paper) 36px 44px
+  );
+  pointer-events: none;
+}
+
+/* Postage stamp: burgundy, dashed cream perforation border. */
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(150deg, var(--burgundy-soft), var(--burgundy) 60%, var(--burgundy-deep));
+  color: #fff8e7;
+  border: 2px dashed rgba(255, 248, 231, 0.9);
+  outline: 1px solid rgba(90, 15, 30, 0.35);
+  outline-offset: 2px;
+  border-radius: 6px;
+  box-shadow: 0 10px 24px rgba(90, 15, 30, 0.3);
+  font-family: var(--font-playfair), Georgia, serif;
+  font-weight: 700;
+}
+
+/* Wax seal. */
+.seal {
+  background: radial-gradient(circle at 35% 30%, #8a2438, var(--burgundy) 65%, var(--burgundy-deep));
+  color: #fff8e7;
+  box-shadow: 0 18px 40px rgba(90, 15, 30, 0.38), inset 0 2px 6px rgba(255, 255, 255, 0.25), 0 0 0 4px rgba(198, 156, 74, 0.5);
+}
+
+/* Polaroid photo with handwritten caption space. */
+.polaroid {
+  background: #fffdf8;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 6px;
+  padding: 10px 10px 14px;
+  box-shadow: 0 16px 36px rgba(122, 74, 40, 0.22);
+}
+.polaroid img {
+  border-radius: 3px;
+}
+.polaroid figcaption,
+.polaroid-caption {
+  font-family: var(--font-caveat), cursive;
+  font-weight: 600;
+  color: var(--burgundy);
+  text-align: center;
+}
+
+/* Chips (tones, filters, templates keep their selected state in markup). */
+.chip {
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  color: var(--burgundy);
+  box-shadow: var(--warm-shadow-sm);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.chip:hover:not(:disabled) {
+  background: var(--glass-bg-strong);
+}
+.chip:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.chip[aria-pressed='true'],
+.chip-active {
+  background: var(--burgundy);
+  border-color: var(--burgundy);
+  color: #fff;
+  box-shadow: 0 12px 28px rgba(90, 15, 30, 0.32);
 }
 
 /* ---- Skeleton shimmer ---- */
 .skeleton {
   background: linear-gradient(
     100deg,
-    rgba(107, 18, 41, 0.08) 40%,
-    rgba(198, 156, 74, 0.18) 50%,
-    rgba(107, 18, 41, 0.08) 60%
+    rgba(90, 15, 30, 0.08) 40%,
+    rgba(198, 156, 74, 0.2) 50%,
+    rgba(90, 15, 30, 0.08) 60%
   );
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.6s linear infinite;
@@ -172,17 +363,6 @@ input[type='search']::-webkit-search-cancel-button {
 }
 .float-seal { animation: float-seal 5s ease-in-out infinite; }
 
-.envelope { position: relative; overflow: hidden; }
-.envelope::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 46%;
-  background: linear-gradient(160deg, rgba(107, 18, 41, 0.08), rgba(198, 156, 74, 0.12));
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  pointer-events: none;
-}
-
 @keyframes open-wax {
   from { opacity: 0; transform: scale(0.96) translateY(14px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
@@ -205,15 +385,18 @@ input[type='search']::-webkit-search-cancel-button {
 .opening-scroll { animation-name: open-scroll; }
 .opening-modern { animation-name: open-modern; }
 
-.memory-shelf { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+.memory-shelf { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(198, 156, 74, 0.6) transparent; }
 .memory-shelf > * { scroll-snap-align: center; }
+
+}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .rise, .float-seal, .opening-open, .skeleton { animation: none; }
+  .pressable:active:not(:disabled), .chip:active:not(:disabled) { transform: none; }
 }
 
-/* NEW: light-glass fallback where backdrop-filter is unavailable */
+/* Light-glass fallback where backdrop-filter is unavailable. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass { background: rgba(255,250,242,.96); }
+  .glass, .glass-card, .glass-soft, .field, .chip { background: rgba(255, 250, 242, 0.96); }
 }

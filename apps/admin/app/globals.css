@@ -2,59 +2,228 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Admin ground matches apps/web: cream with soft gold/burgundy washes. */
+/*
+ * Letters admin — docs/DESIGN_SYSTEM_PDF.md (admin p.73):
+ * dark burgundy sidebar, cream/blush lined-paper ground (vertical rules
+ * every 72px, same ground as apps/web), Playfair headings, Figtree
+ * interface, Caveat handwritten labels, gold eyebrow, glass/cream cards,
+ * pill buttons, stamp + airmail motifs. No hues beyond burgundy/gold/cream
+ * (semantic notice/badge tints from @letters/ui excepted).
+ */
 :root {
-  --burgundy: #6b1229;
-  --burgundy-dark: #5a0f1e;
-  --cream: #fff8e7;
-  --gold: #c69c4a;
+  --burgundy: #5a0f1e;
+  --burgundy-dark: #4a0c1c;
+  --burgundy-deep: #430b17;
+  --ink: #2a0d12;
+  --ink-soft: #5c4750;
+  --gold: #8a6a1f;
+  --gold-bright: #c69c4a;
+  --cream: #f8ecdc;
+  --envelope: #f3dfae;
 }
 
 body {
   background:
-    radial-gradient(1100px 520px at 85% -10%, rgba(198, 156, 74, 0.22), transparent 60%),
-    radial-gradient(900px 500px at -10% 15%, rgba(107, 18, 41, 0.12), transparent 55%),
-    var(--cream);
-  color: #2b0a12;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    repeating-linear-gradient(90deg, rgba(138, 106, 74, 0.07) 0 1px, transparent 1px 72px),
+    linear-gradient(128deg, #f2d3cc 0%, #f7e3d3 34%, #f9eed9 62%, #f3e0b8 100%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-figtree), system-ui, sans-serif;
   min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 ::selection {
   background: rgba(198, 156, 74, 0.45);
+  color: var(--burgundy-deep);
 }
 
-/* Data tables (see tableClass in components/AdminShell.tsx): row rules and
-   hover live here so every admin table behaves the same without repeating
-   classes on each <tr>. The wrapper scrolls horizontally on small screens. */
+/* 3px gold focus ring (design system), quiet for mouse focus. */
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+/* On the dark sidebar/top bar the ring offset matches the burgundy ground
+   instead of the cream offset baked into @letters/ui's focusRingClass. */
+.admin-on-dark :focus-visible {
+  --tw-ring-offset-color: #430b17;
+}
+
+@layer components {
+  /* Gold eyebrow: 11px bold, .22em, uppercase. */
+  .admin-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  .admin-eyebrow-on-dark {
+    color: var(--gold-bright);
+  }
+
+  /* Dark burgundy sidebar / mobile top bar: deep gradient, faint vertical
+     paper rules and a warm gold glow, echoing the lined cream ground. */
+  .admin-sidebar {
+    background:
+      radial-gradient(420px 300px at 110% -5%, rgba(198, 156, 74, 0.28), transparent 60%),
+      repeating-linear-gradient(90deg, rgba(243, 223, 174, 0.045) 0 1px, transparent 1px 72px),
+      linear-gradient(168deg, #6d1626 0%, #5a0f1e 42%, #430b17 100%);
+    color: #f8ecdc;
+  }
+
+  /* Airmail stripe: burgundy/gold diagonal bar. */
+  .admin-airmail {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--burgundy) 0 10px,
+      var(--envelope) 10px 16px,
+      var(--gold-bright) 16px 26px,
+      var(--envelope) 26px 32px
+    );
+  }
+
+  /* Stamp motif: burgundy stamp, dashed cream perforation border, slight
+     rotation. Pair with .admin-stamp-cream on the dark sidebar. */
+  .admin-stamp {
+    background: linear-gradient(155deg, #7a1a2e, #4a0c1c 72%);
+    border: 2px dashed rgba(248, 236, 220, 0.85);
+    box-shadow: 0 10px 24px rgba(74, 12, 28, 0.35), inset 0 0 0 3px rgba(248, 236, 220, 0.14);
+    color: var(--envelope);
+    transform: rotate(-4deg);
+  }
+  .admin-stamp-cream {
+    background: linear-gradient(155deg, #f7ecd2, #f3dfae 75%);
+    border-color: rgba(90, 15, 30, 0.55);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(90, 15, 30, 0.1);
+    color: var(--burgundy);
+  }
+
+  /* Thin gold scrollbar for horizontally scrolling table/nav regions. */
+  .admin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(198, 156, 74, 0.75) transparent;
+    -webkit-overflow-scrolling: touch;
+  }
+  .admin-scroll::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+  }
+  .admin-scroll::-webkit-scrollbar-thumb {
+    background: rgba(198, 156, 74, 0.75);
+    border-radius: 999px;
+  }
+  .admin-on-dark .admin-scroll {
+    scrollbar-color: rgba(227, 201, 140, 0.6) transparent;
+  }
+  .admin-on-dark .admin-scroll::-webkit-scrollbar-thumb {
+    background: rgba(227, 201, 140, 0.6);
+  }
+}
+
+/*
+ * Intentional overrides of @letters/ui surfaces, kept unlayered (after the
+ * utilities layer) so they win over the shared Card/Notice/Button classes
+ * without editing packages/ui. Specificity stays at one class each.
+ */
+
+/* Glass/cream card: white .55-.7, blur, white border, warm shadow, 26px. */
+.admin-glass {
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 252, 246, 0.62);
+  box-shadow: 0 16px 38px rgba(122, 74, 40, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .admin-glass {
+    background: rgba(255, 250, 242, 0.96);
+  }
+}
+
+/* Notices re-tinted to the palette (kinds stay distinguishable). */
+.admin-notice-info {
+  border-color: rgba(198, 156, 74, 0.5);
+  background: rgba(255, 252, 246, 0.65);
+  color: var(--ink-soft);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.admin-notice-warn {
+  border-color: rgba(198, 156, 74, 0.65);
+  background: rgba(246, 236, 212, 0.85);
+  color: #5c4310;
+}
+.admin-notice-error {
+  border-color: rgba(138, 42, 68, 0.45);
+  background: rgba(247, 227, 232, 0.85);
+  color: var(--burgundy-dark);
+}
+
+/* Sign-out pill on the dark sidebar/top bar. */
+.admin-btn-dark {
+  border: 1px solid rgba(248, 236, 220, 0.35);
+  background: rgba(248, 236, 220, 0.1);
+  color: #f8ecdc;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.admin-btn-dark:hover {
+  background: rgba(248, 236, 220, 0.2);
+  border-color: rgba(227, 201, 140, 0.7);
+}
+
+/* Skeleton blocks on the dark sidebar (shared Skeleton is burgundy-tinted). */
+.admin-skeleton-dark {
+  background: rgba(248, 236, 220, 0.16);
+}
+
+/* Glass form fields (shared Field/SelectField/PasswordField): 12px radius,
+   translucent cream, burgundy border on focus with the gold ring. Padding
+   is left to the components so the password toggle keeps its clearance. */
+input:not([type='hidden']):not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  border-radius: 12px;
+  background-color: rgba(255, 253, 245, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+input:not([type='hidden']):not([type='checkbox']):not([type='radio']):focus,
+select:focus,
+textarea:focus {
+  box-shadow: 0 0 0 3px rgba(198, 156, 74, 0.45);
+}
+
+/*
+ * Data tables (see tableClass in components/AdminShell.tsx): cream header
+ * band, zebra rows and blush hover live here so every admin table behaves
+ * the same without repeating classes on each <tr>. The wrapper scrolls
+ * horizontally on small screens.
+ */
+.admin-table {
+  color: var(--ink-soft);
+}
 .admin-table thead th {
-  background: rgba(255, 248, 231, 0.85);
-  border-bottom: 1px solid #ecdfc2;
+  background: linear-gradient(180deg, rgba(247, 236, 210, 0.95), rgba(243, 223, 174, 0.55));
+  border-bottom: 1px solid rgba(198, 156, 74, 0.45);
   white-space: nowrap;
 }
 .admin-table tbody tr {
-  border-bottom: 1px solid #f3ead2;
+  border-bottom: 1px solid rgba(198, 156, 74, 0.22);
+  transition: background-color 0.15s ease;
+}
+.admin-table tbody tr:nth-child(even) {
+  background: rgba(255, 253, 245, 0.45);
 }
 .admin-table tbody tr:last-child {
   border-bottom: 0;
 }
 .admin-table tbody tr:hover {
-  background: rgba(255, 248, 231, 0.65);
-}
-
-/* Thin gold scrollbar for horizontally scrolling table/nav regions. */
-.admin-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(198, 156, 74, 0.7) transparent;
-  -webkit-overflow-scrolling: touch;
-}
-.admin-scroll::-webkit-scrollbar {
-  height: 6px;
-  width: 6px;
-}
-.admin-scroll::-webkit-scrollbar-thumb {
-  background: rgba(198, 156, 74, 0.7);
-  border-radius: 999px;
+  background: rgba(247, 227, 232, 0.55);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -64,5 +233,8 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .admin-stamp {
+    transform: none;
   }
 }

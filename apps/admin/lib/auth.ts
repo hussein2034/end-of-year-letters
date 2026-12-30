@@ -1,7 +1,24 @@
-import { redirect } from 'next/navigation';
-import { createClient, supabaseEnv, type AdminSupabaseClient } from './supabase/server';
+'use client';
 
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient, supabaseEnv, type AdminSupabaseClient } from './supabase/client';
+
+/**
+ * Client-side admin guard for the static (Cloudflare Pages) admin app.
+ *
+ * Every admin page calls useAdminGuard(): it checks auth.getUser() plus a
+ * user_roles row with role='admin', redirecting signed-out visitors to
+ * /login and signed-in non-admins to /denied before any data query runs.
+ *
+ * This redirect is UX, not the security boundary. The boundary is Postgres
+ * RLS: the browser client only holds the publishable key, admin views are
+ * security_invoker, and policies key off is_admin() — so a non-admin who
+ * bypasses this UI still sees at most their own rows and cannot mutate
+ * reports (admin_all_reports) or export other accounts.
+ */
 export type AdminContext =
+  | { status: 'loading' }
   | { status: 'ok'; supabase: AdminSupabaseClient; userId: string; email: string | null }
   | { status: 'unauthenticated' }
   | { status: 'denied'; email: string | null }
@@ -24,21 +41,18 @@ export const SETUP_MESSAGE =
   'then grant the admin role: insert into public.user_roles(user_id, role) ' +
   "values ('<auth-user-uuid>', 'admin');";
 
-/**
- * Server-side admin guard. Every admin page and route handler must call this
- * (or requireAdminPage) — access is decided by auth.getUser() plus a
- * user_roles row with role='admin', never by hiding UI in the browser.
- */
-export async function getAdminContext(): Promise<AdminContext> {
+/** One-shot admin check (no redirect). Used by the page guard and re-run
+ *  immediately before mutations/exports (report actions, CSV export). */
+export async function checkAdmin(): Promise<Exclude<AdminContext, { status: 'loading' }>> {
   if (!supabaseEnv()) {
     return {
       status: 'setup',
       message:
         'NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY are not set for the admin app. ' +
-        'Copy apps/admin/.env.example to .env.local (local) or set them in Cloudflare.',
+        'Copy apps/admin/.env.example to .env.local (local) or set them in Cloudflare Pages.',
     };
   }
-  const supabase = await createClient();
+  const supabase = createClient();
   const {
     data: { user },
     error: userError,
@@ -60,11 +74,42 @@ export async function getAdminContext(): Promise<AdminContext> {
   return { status: 'ok', supabase, userId: user.id, email: user.email ?? null };
 }
 
-/** Page variant: redirects to /login when signed out, /denied when not an admin.
- *  Returns the context (ok or setup) so pages can render a setup notice. */
-export async function requireAdminPage(nextPath: string): Promise<Extract<AdminContext, { status: 'ok' | 'setup' }>> {
-  const ctx = await getAdminContext();
-  if (ctx.status === 'unauthenticated') redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  if (ctx.status === 'denied') redirect('/denied');
+/**
+ * Page guard hook. Returns 'loading' until the check resolves (pages render
+ * their skeleton and run NO data queries meanwhile), then 'ok' or 'setup'.
+ * Unauthenticated -> /login?next=<nextPath>; non-admin -> /denied.
+ */
+export function useAdminGuard(nextPath: string): Extract<AdminContext, { status: 'loading' | 'ok' | 'setup' }> {
+  const router = useRouter();
+  const [ctx, setCtx] = useState<Extract<AdminContext, { status: 'loading' | 'ok' | 'setup' }>>({
+    status: 'loading',
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    checkAdmin()
+      .then((result) => {
+        if (cancelled) return;
+        if (result.status === 'unauthenticated') {
+          router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+        } else if (result.status === 'denied') {
+          router.replace('/denied');
+        } else {
+          setCtx(result);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setCtx({
+            status: 'setup',
+            message: err instanceof Error ? err.message : 'Could not verify the admin role.',
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nextPath, router]);
+
   return ctx;
 }

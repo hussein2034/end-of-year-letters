@@ -1,9 +1,11 @@
 'use client';
 
 /**
- * Letters design system (web).
- * Desktop-first; at 375px it reproduces the Figma frame: cream #fff8e7,
- * burgundy #6b1229/#5a0f1e, gold #c69c4a, glass surfaces, serif headings.
+ * Letters design system (web) — docs/DESIGN_SYSTEM_PDF.md.
+ * Burgundy #5A0F1E, ink #2A0D12, gold #C69C4A/#8A6A1F, lined blush ground,
+ * glass cards/inputs (white .55-.7, blur, white border, warm shadow),
+ * pill buttons, Playfair/Figtree/Caveat, eyebrow, stamp/envelope motifs.
+ * Desktop-first; mobile glass bottom nav always present (PageShell clears it).
  * All pre-existing exports keep their props — new props are additive.
  */
 import {
@@ -29,14 +31,14 @@ export type ButtonVariant =
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-burgundy text-white shadow-sm hover:bg-burgundy-dark active:bg-burgundy-deep',
-  secondary: 'border border-burgundy/25 bg-white/80 text-burgundy hover:border-burgundy/50 hover:bg-white',
-  tertiary: 'bg-gold-tint text-burgundy-dark hover:bg-gold-soft/60',
-  destructive: 'bg-danger text-white shadow-sm hover:bg-danger-dark',
-  danger: 'bg-danger text-white shadow-sm hover:bg-danger-dark',
-  outline: 'border border-burgundy bg-transparent text-burgundy hover:bg-burgundy hover:text-white',
-  ghost: 'bg-transparent text-burgundy hover:bg-burgundy/5',
-  icon: 'bg-transparent text-burgundy hover:bg-burgundy/10',
+  primary: 'bg-[#5A0F1E] text-white shadow-[0_14px_30px_rgba(90,15,30,0.3)] hover:bg-burgundy-deep active:bg-burgundy-deep',
+  secondary: 'glass-soft text-[#5A0F1E] hover:bg-white/70',
+  tertiary: 'border border-white/85 bg-[#F3DFAE]/80 text-[#2A0D12] shadow-[0_8px_24px_rgba(122,74,40,0.16)] hover:bg-[#F3DFAE]',
+  destructive: 'bg-danger text-white shadow-[0_14px_30px_rgba(185,28,28,0.28)] hover:bg-danger-dark',
+  danger: 'bg-danger text-white shadow-[0_14px_30px_rgba(185,28,28,0.28)] hover:bg-danger-dark',
+  outline: 'border border-[#5A0F1E] bg-white/40 text-[#5A0F1E] backdrop-blur hover:bg-[#5A0F1E] hover:text-white',
+  ghost: 'bg-transparent text-[#5A0F1E] hover:bg-burgundy/5',
+  icon: 'glass-soft text-[#5A0F1E] hover:bg-white/70',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -49,9 +51,9 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
 function buttonClasses(variant: ButtonVariant, size: ButtonSize, className = '') {
   const resolvedSize = variant === 'icon' && size === 'md' ? 'icon' : size;
   return [
-    'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition',
+    'pressable inline-flex items-center justify-center gap-2 rounded-full font-semibold',
     'disabled:cursor-not-allowed disabled:opacity-50',
-    'focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-cream',
+    'focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-cream',
     BUTTON_VARIANTS[variant],
     BUTTON_SIZES[resolvedSize],
     className,
@@ -107,7 +109,7 @@ export function LinkButton({
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-3xl border border-white/60 bg-white/75 p-5 shadow-card backdrop-blur sm:p-6 ${className}`}>
+    <div className={`glass-card p-5 sm:p-6 lg:p-7 ${className}`}>
       {children}
     </div>
   );
@@ -145,17 +147,15 @@ export function PageShell({
   return (
     <main
       id="main-content"
-      className={`mx-auto w-full px-4 pb-32 pt-8 sm:px-6 lg:px-8 lg:pb-20 lg:pt-12 ${width} ${className}`}
+      className={`mx-auto w-full px-4 pb-32 pt-8 sm:px-6 lg:px-8 lg:pb-24 lg:pt-14 ${width} ${className}`}
     >
       {breadcrumb ? <div className="mb-4">{breadcrumb}</div> : null}
       {title ? (
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-8">
           <div className="min-w-0">
-            {eyebrow ? (
-              <p className="mb-1 text-xs font-bold uppercase tracking-[0.25em] text-gold-dark">{eyebrow}</p>
-            ) : null}
-            <h1 className="font-serif text-3xl font-bold text-burgundy-dark sm:text-4xl lg:text-5xl">{title}</h1>
-            {subtitle ? <p className="mt-2 max-w-2xl text-stone-600 lg:text-lg">{subtitle}</p> : null}
+            {eyebrow ? <p className="eyebrow mb-2">{eyebrow}</p> : null}
+            <h1 className="font-serif text-3xl font-bold leading-tight text-[#2A0D12] sm:text-4xl lg:text-5xl">{title}</h1>
+            {subtitle ? <p className="mt-2 max-w-2xl text-ink-soft lg:text-lg">{subtitle}</p> : null}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
@@ -166,18 +166,20 @@ export function PageShell({
 }
 
 export function SectionHeading({
-  title, subtitle, actions, className = '',
+  title, subtitle, eyebrow, actions, className = '',
 }: {
   title: string;
   subtitle?: string;
+  eyebrow?: string;
   actions?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${className}`}>
       <div>
-        <h2 className="font-serif text-2xl font-bold text-burgundy-dark lg:text-3xl">{title}</h2>
-        {subtitle ? <p className="mt-1 text-sm text-stone-600">{subtitle}</p> : null}
+        {eyebrow ? <p className="eyebrow mb-1.5">{eyebrow}</p> : null}
+        <h2 className="font-serif text-2xl font-bold text-[#2A0D12] lg:text-3xl">{title}</h2>
+        {subtitle ? <p className="mt-1 text-sm text-ink-soft">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -202,7 +204,7 @@ function useFieldIds(idProp: string | undefined, hint?: string, error?: string) 
 function FieldLabel({ htmlFor, label, required }: { htmlFor: string; label?: string; required?: boolean }) {
   if (!label) return null;
   return (
-    <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-burgundy-dark">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">
       {label}
       {required ? <span aria-hidden className="text-danger"> *</span> : null}
     </label>
@@ -214,7 +216,7 @@ function FieldMessages({ hint, hintId, error, errorId }: {
 }) {
   return (
     <>
-      {hint ? <span id={hintId} className="mt-1 block text-xs text-stone-500">{hint}</span> : null}
+      {hint ? <span id={hintId} className="mt-1 block text-xs text-ink-mute">{hint}</span> : null}
       {error ? (
         <span id={errorId} role="alert" className="mt-1 block text-xs font-medium text-danger">{error}</span>
       ) : null}
@@ -274,7 +276,7 @@ export function PasswordField({
           aria-controls={id}
           title={show ? 'Hide password' : 'Show password'}
           onClick={() => setShow((s) => !s)}
-          className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 transition hover:bg-burgundy/5 hover:text-burgundy focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50"
+          className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-mute transition hover:bg-burgundy/5 hover:text-burgundy focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {show ? <EyeOff size={19} aria-hidden /> : <Eye size={19} aria-hidden />}
         </button>
@@ -341,7 +343,7 @@ export function SearchField({
       <span className="relative block">
         <Search
           size={18} aria-hidden
-          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400"
+          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute"
         />
         <input
           {...rest}
@@ -357,7 +359,7 @@ export function SearchField({
             type="button"
             aria-label="Clear search"
             onClick={onClear}
-            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 transition hover:bg-burgundy/5 hover:text-burgundy focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-mute transition hover:bg-burgundy/5 hover:text-burgundy focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70"
           >
             <X size={16} aria-hidden />
           </button>
@@ -374,7 +376,7 @@ export function Checkbox({
   const { id, hintId, errorId, describedBy } = useFieldIds(idProp, hint, error);
   return (
     <div>
-      <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 text-sm text-burgundy-dark">
+      <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 text-sm text-[#2A0D12]">
         <input
           {...rest}
           id={id}
@@ -385,7 +387,7 @@ export function Checkbox({
         />
         <span>
           <span className="font-medium">{label}</span>
-          {hint ? <span id={hintId} className="block text-xs text-stone-500">{hint}</span> : null}
+          {hint ? <span id={hintId} className="block text-xs text-ink-mute">{hint}</span> : null}
         </span>
       </label>
       {error ? (
@@ -401,11 +403,11 @@ export function Radio({
   const autoId = useId().replace(/:/g, '');
   const id = idProp || `radio-${autoId}`;
   return (
-    <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 text-sm text-burgundy-dark">
+    <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 text-sm text-[#2A0D12]">
       <input {...rest} id={id} type="radio" className={`mt-0.5 ${className}`} />
       <span>
         <span className="font-medium">{label}</span>
-        {hint ? <span className="block text-xs text-stone-500">{hint}</span> : null}
+        {hint ? <span className="block text-xs text-ink-mute">{hint}</span> : null}
       </span>
     </label>
   );
@@ -429,9 +431,9 @@ export function RadioGroup({
       aria-invalid={error ? true : undefined}
       className={className}
     >
-      <legend className="mb-2 text-sm font-medium text-burgundy-dark">{legend}</legend>
+      <legend className="mb-2 text-sm font-semibold text-[#2A0D12]">{legend}</legend>
       <div className="space-y-2">{children}</div>
-      {hint ? <p id={hintId} className="mt-1 text-xs text-stone-500">{hint}</p> : null}
+      {hint ? <p id={hintId} className="mt-1 text-xs text-ink-mute">{hint}</p> : null}
       {error ? <p id={errorId} role="alert" className="mt-1 text-xs font-medium text-danger">{error}</p> : null}
     </fieldset>
   );
@@ -449,8 +451,8 @@ export function Toggle({
   return (
     <div className="flex items-start justify-between gap-4 py-2">
       <span>
-        <span className="block text-sm font-medium text-burgundy-dark">{label}</span>
-        {hint ? <span className="block text-xs text-stone-500">{hint}</span> : null}
+        <span className="block text-sm font-semibold text-[#2A0D12]">{label}</span>
+        {hint ? <span className="block text-xs text-ink-mute">{hint}</span> : null}
       </span>
       <button
         type="button"
@@ -459,9 +461,9 @@ export function Toggle({
         aria-label={label}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-cream disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-burgundy' : 'bg-stone-300'}`}
+        className={`pressable relative h-7 w-12 shrink-0 rounded-full border border-white/85 shadow-[inset_0_1px_4px_rgba(90,15,30,0.18)] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-cream disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-[#5A0F1E]' : 'bg-white/60 backdrop-blur'}`}
       >
-        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-[#FFF8E7] shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
       </button>
     </div>
   );
@@ -481,16 +483,16 @@ export function Notice({
   className?: string;
 }) {
   const styles: Record<NoticeKind, string> = {
-    info: 'border-sky-200 bg-sky-50 text-sky-900',
-    error: 'border-red-200 bg-red-50 text-red-900',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-    warn: 'border-amber-200 bg-amber-50 text-amber-900',
+    info: 'border-white/85 bg-white/60 text-[#2A0D12] backdrop-blur',
+    error: 'border-burgundy/30 bg-burgundy-mist/80 text-burgundy-deep backdrop-blur',
+    success: 'border-[#C69C4A]/50 bg-gold-tint/80 text-[#2A0D12] backdrop-blur',
+    warn: 'border-[#C69C4A]/60 bg-[#F3DFAE]/80 text-[#2A0D12] backdrop-blur',
   };
   const Icon = kind === 'success' ? CheckCircle2 : kind === 'info' ? Info : TriangleAlert;
   return (
     <div
       role={kind === 'error' ? 'alert' : 'status'}
-      className={`flex gap-2 rounded-2xl border px-4 py-3 text-sm ${styles[kind]} ${className}`}
+      className={`flex gap-2 rounded-[20px] border px-4 py-3 text-sm shadow-[0_10px_28px_rgba(122,74,40,0.14)] ${styles[kind]} ${className}`}
     >
       <Icon size={18} className="mt-0.5 shrink-0" aria-hidden />
       <div className="min-w-0">{children}</div>
@@ -519,14 +521,14 @@ export function Badge({
   className?: string;
 }) {
   const styles: Record<BadgeVariant, string> = {
-    neutral: 'bg-stone-200 text-stone-700',
-    burgundy: 'bg-burgundy text-white',
-    gold: 'bg-gold/25 text-burgundy-dark',
-    success: 'bg-emerald-100 text-emerald-800',
-    warning: 'bg-amber-100 text-amber-800',
-    danger: 'bg-red-100 text-red-800',
-    info: 'bg-sky-100 text-sky-800',
-    outline: 'border border-burgundy/30 bg-transparent text-burgundy',
+    neutral: 'border border-white/85 bg-white/60 text-ink-soft backdrop-blur',
+    burgundy: 'bg-[#5A0F1E] text-white',
+    gold: 'bg-[#C69C4A]/30 text-[#2A0D12]',
+    success: 'bg-gold-tint text-[#8A6A1F]',
+    warning: 'bg-[#F3DFAE] text-[#8A6A1F]',
+    danger: 'bg-burgundy-mist text-burgundy-deep',
+    info: 'border border-white/85 bg-white/60 text-[#5A0F1E] backdrop-blur',
+    outline: 'border border-burgundy/30 bg-white/40 text-burgundy backdrop-blur',
   };
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${styles[variant]} ${className}`}>
@@ -537,15 +539,15 @@ export function Badge({
 
 export function Spinner({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div role="status" className="flex items-center justify-center gap-2 py-16 text-burgundy">
+    <div role="status" className="flex items-center justify-center gap-2.5 py-16 text-[#5A0F1E]">
       <Loader2 className="animate-spin" size={22} aria-hidden />
-      <span className="text-sm font-medium">{label}</span>
+      <span className="hand text-2xl leading-none">{label}</span>
     </div>
   );
 }
 
 export function Skeleton({ className = 'h-4 w-full' }: { className?: string }) {
-  return <div aria-hidden className={`skeleton rounded-xl ${className}`} />;
+  return <div aria-hidden className={`skeleton rounded-[12px] ${className}`} />;
 }
 
 export function SkeletonCard({ lines = 3, className = '' }: { lines?: number; className?: string }) {
@@ -575,9 +577,15 @@ export function EmptyState({
 }) {
   return (
     <Card className={`py-10 text-center ${className}`}>
-      {icon ? <div className="mb-3 flex justify-center text-gold">{icon}</div> : null}
-      <p className="font-serif text-xl font-semibold text-burgundy-dark">{title}</p>
-      <p className="mx-auto mt-2 max-w-sm text-sm text-stone-600">{body}</p>
+      {icon ? (
+        <div className="mb-3 flex justify-center text-[#8A6A1F]">{icon}</div>
+      ) : (
+        <div aria-hidden className="envelope relative mx-auto mb-5 flex h-20 w-32 items-center justify-center rounded-[12px]">
+          <span className="seal relative z-10 flex h-10 w-10 items-center justify-center rounded-full font-serif text-lg font-bold">L</span>
+        </div>
+      )}
+      <p className="font-serif text-xl font-semibold text-[#2A0D12]">{title}</p>
+      <p className="mx-auto mt-2 max-w-sm text-sm text-ink-soft">{body}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </Card>
   );
@@ -593,9 +601,9 @@ export function ErrorState({
 }) {
   return (
     <Card className="py-10 text-center">
-      <XCircle className="mx-auto text-danger" size={32} aria-hidden />
-      <p role="alert" className="mt-3 font-serif text-xl font-semibold text-burgundy-dark">{title}</p>
-      <p className="mx-auto mt-2 max-w-sm text-sm text-stone-600">{body}</p>
+      <XCircle className="mx-auto text-[#5A0F1E]" size={32} aria-hidden />
+      <p role="alert" className="mt-3 font-serif text-xl font-semibold text-[#2A0D12]">{title}</p>
+      <p className="mx-auto mt-2 max-w-sm text-sm text-ink-soft">{body}</p>
       {action || onRetry ? (
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {onRetry ? <Button type="button" onClick={onRetry}>Try again</Button> : null}
@@ -615,18 +623,18 @@ export type BreadcrumbItem = { label: string; href?: string };
 export function Breadcrumb({ items, className = '' }: { items: BreadcrumbItem[]; className?: string }) {
   return (
     <nav aria-label="Breadcrumb" className={className}>
-      <ol className="flex flex-wrap items-center gap-1.5 text-sm text-stone-500">
+      <ol className="flex flex-wrap items-center gap-1.5 text-sm text-ink-mute">
         {items.map((item, i) => {
           const last = i === items.length - 1;
           return (
             <li key={`${item.label}-${i}`} className="flex items-center gap-1.5">
-              {i > 0 ? <ChevronRight size={14} aria-hidden className="text-stone-400" /> : null}
+              {i > 0 ? <ChevronRight size={14} aria-hidden className="text-ink-mute" /> : null}
               {item.href && !last ? (
                 <Link href={item.href} className="font-medium text-burgundy hover:underline">
                   {item.label}
                 </Link>
               ) : (
-                <span aria-current={last ? 'page' : undefined} className={last ? 'font-semibold text-burgundy-dark' : undefined}>
+                <span aria-current={last ? 'page' : undefined} className={last ? 'font-semibold text-[#5A0F1E]' : undefined}>
                   {item.label}
                 </span>
               )}
@@ -729,7 +737,7 @@ export function Tabs({
         role="tablist"
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
-        className="flex flex-wrap gap-2"
+        className="glass-soft inline-flex max-w-full flex-wrap gap-1 rounded-[26px] p-1.5"
       >
         {items.map((item) => {
           const selected = item.id === active;
@@ -745,15 +753,15 @@ export function Tabs({
               tabIndex={selected ? 0 : -1}
               disabled={item.disabled}
               onClick={() => select(item.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`pressable inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70 disabled:cursor-not-allowed disabled:opacity-50 ${
                 selected
-                  ? 'border-burgundy bg-burgundy text-white shadow-sm'
-                  : 'border-burgundy/25 bg-white/80 text-burgundy hover:border-burgundy/50 hover:bg-white'
+                  ? 'border-[#5A0F1E] bg-[#5A0F1E] text-white shadow-[0_10px_24px_rgba(90,15,30,0.3)]'
+                  : 'border-transparent bg-transparent text-[#5A0F1E] hover:bg-white/70'
               }`}
             >
               {item.label}
               {item.badge !== undefined ? (
-                <span className={`rounded-full px-1.5 text-[11px] font-bold ${selected ? 'bg-white/20 text-white' : 'bg-gold/25 text-burgundy-dark'}`}>
+                <span className={`rounded-full px-1.5 text-[11px] font-bold ${selected ? 'bg-white/20 text-white' : 'bg-[#C69C4A]/30 text-[#2A0D12]'}`}>
                   {item.badge}
                 </span>
               ) : null}
@@ -850,7 +858,7 @@ export function Modal({
         aria-label="Close dialog"
         tabIndex={-1}
         onClick={closeOnBackdrop ? onClose : undefined}
-        className="absolute inset-0 cursor-default bg-burgundy-deep/50 backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 cursor-default bg-[#2A0D12]/50 backdrop-blur-sm animate-fade-in"
       />
       <div
         ref={panelRef}
@@ -859,12 +867,13 @@ export function Modal({
         aria-labelledby={`${baseId}-title`}
         aria-describedby={description ? `${baseId}-desc` : undefined}
         tabIndex={-1}
-        className={`relative max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-3xl border border-white/60 bg-cream-paper p-5 shadow-lift animate-pop-in sm:p-6 ${widths[size]}`}
+        className={`relative max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-[26px] border border-white/90 bg-cream-paper p-5 pt-7 shadow-[0_24px_56px_rgba(90,15,30,0.28)] animate-pop-in sm:p-6 sm:pt-8 ${widths[size]}`}
       >
+        <div aria-hidden className="airmail absolute inset-x-0 top-0" />
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id={`${baseId}-title`} className="font-serif text-2xl font-bold text-burgundy-dark">{title}</h2>
-            {description ? <p id={`${baseId}-desc`} className="mt-1 text-sm text-stone-600">{description}</p> : null}
+            <h2 id={`${baseId}-title`} className="font-serif text-2xl font-bold text-[#2A0D12]">{title}</h2>
+            {description ? <p id={`${baseId}-desc`} className="mt-1 text-sm text-ink-soft">{description}</p> : null}
           </div>
           {!hideClose ? (
             <Button type="button" variant="icon" aria-label="Close" onClick={onClose} className="-mr-1 -mt-1 shrink-0">
@@ -890,10 +899,10 @@ export type ToastKind = 'info' | 'success' | 'error' | 'warn';
 export type ToastItem = { id: number; kind: ToastKind; title?: string; message: string };
 
 const TOAST_STYLES: Record<ToastKind, string> = {
-  info: 'border-sky-200 bg-sky-50 text-sky-900',
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-  error: 'border-red-200 bg-red-50 text-red-900',
-  warn: 'border-amber-200 bg-amber-50 text-amber-900',
+  info: 'border-white/85 bg-white/70 text-[#2A0D12] backdrop-blur',
+  success: 'border-[#C69C4A]/50 bg-gold-tint/90 text-[#2A0D12] backdrop-blur',
+  error: 'border-burgundy/30 bg-burgundy-mist/90 text-burgundy-deep backdrop-blur',
+  warn: 'border-[#C69C4A]/60 bg-[#F3DFAE]/90 text-[#2A0D12] backdrop-blur',
 };
 
 export function Toast({
@@ -908,7 +917,7 @@ export function Toast({
   return (
     <div
       role={kind === 'error' ? 'alert' : 'status'}
-      className={`pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-2xl border px-4 py-3 text-sm shadow-lift animate-toast-in ${TOAST_STYLES[kind]}`}
+      className={`pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-[20px] border px-4 py-3 text-sm shadow-[0_18px_42px_rgba(122,74,40,0.22)] animate-toast-in ${TOAST_STYLES[kind]}`}
     >
       <Icon size={18} className="mt-0.5 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
@@ -920,7 +929,7 @@ export function Toast({
           type="button"
           aria-label="Dismiss notification"
           onClick={onDismiss}
-          className="shrink-0 rounded-full p-1 transition hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+          className="shrink-0 rounded-full p-1 transition hover:bg-black/5 focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70"
         >
           <X size={15} aria-hidden />
         </button>
@@ -1005,16 +1014,16 @@ export function Table<Row>({
 }) {
   const align = { left: 'text-left', center: 'text-center', right: 'text-right' } as const;
   return (
-    <div className={`overflow-x-auto rounded-3xl border border-white/60 bg-white/75 shadow-card backdrop-blur ${className}`}>
+    <div className={`glass-card overflow-x-auto ${className}`}>
       <table className="w-full min-w-[36rem] border-collapse text-sm">
         {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead>
-          <tr className="border-b border-burgundy/15 bg-burgundy-mist/70">
+          <tr className="border-b border-burgundy/15 bg-[#F3DFAE]/60">
             {columns.map((col) => (
               <th
                 key={col.key}
                 scope="col"
-                className={`px-4 py-3 text-xs font-bold uppercase tracking-wide text-burgundy-dark ${align[col.align ?? 'left']} ${col.className ?? ''}`}
+                className={`eyebrow px-4 py-3 ${align[col.align ?? 'left']} ${col.className ?? ''}`}
               >
                 {col.header}
               </th>
@@ -1024,12 +1033,12 @@ export function Table<Row>({
         <tbody className="divide-y divide-burgundy/10">
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-10 text-center text-stone-500">
+              <td colSpan={columns.length} className="px-4 py-10 text-center text-ink-mute">
                 {empty ?? 'Nothing here yet.'}
               </td>
             </tr>
           ) : rows.map((row) => (
-            <tr key={rowKey(row)} className="transition hover:bg-cream/70">
+            <tr key={rowKey(row)} className="transition hover:bg-white/50">
               {columns.map((col) => (
                 <td key={col.key} className={`px-4 py-3 align-top ${align[col.align ?? 'left']} ${col.className ?? ''}`}>
                   {col.render(row)}
@@ -1067,7 +1076,7 @@ export function Pagination({
     else if (pages[pages.length - 1] !== 'ellipsis') pages.push('ellipsis');
   }
 
-  const btn = 'flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-40';
+  const btn = 'pressable flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-sm font-semibold focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <nav aria-label="Pagination" className={`flex flex-wrap items-center justify-center gap-1.5 ${className}`}>
@@ -1081,7 +1090,7 @@ export function Pagination({
         <ChevronLeft size={17} aria-hidden />
       </button>
       {pages.map((p, i) => p === 'ellipsis' ? (
-        <span key={`ellipsis-${i}`} aria-hidden className="px-1 text-stone-400">…</span>
+        <span key={`ellipsis-${i}`} aria-hidden className="px-1 text-ink-mute">…</span>
       ) : (
         <button
           key={p}
@@ -1090,8 +1099,8 @@ export function Pagination({
           aria-current={p === current ? 'page' : undefined}
           onClick={() => onPageChange(p)}
           className={`${btn} ${p === current
-            ? 'bg-burgundy text-white shadow-sm'
-            : 'border border-burgundy/25 bg-white/80 text-burgundy hover:bg-white'}`}
+            ? 'bg-[#5A0F1E] text-white shadow-[0_10px_24px_rgba(90,15,30,0.3)]'
+            : 'glass-soft text-[#5A0F1E] hover:bg-white/70'}`}
         >
           {p}
         </button>

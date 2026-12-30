@@ -1,9 +1,9 @@
 'use client';
 
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Mail } from 'lucide-react';
-import { Button, Card, Field, Notice, PasswordField, Skeleton } from '@letters/ui';
+import { Button, Field, Notice, PasswordField, Skeleton } from '@letters/ui';
+import { AdminCentered } from '@/components/AdminCentered';
 import { createClient } from '@/lib/supabase/client';
 
 function safeNext(raw: string | null): string {
@@ -17,6 +17,30 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Already signed in (e.g. session restored): skip the form. The target
+  // page's guard still decides admin vs /denied.
+  useEffect(() => {
+    let cancelled = false;
+    let client;
+    try {
+      client = createClient();
+    } catch {
+      return;
+    }
+    client.auth
+      .getUser()
+      .then(({ data: { user } }) => {
+        if (!cancelled && user) router.replace(safeNext(searchParams.get('next')));
+      })
+      .catch(() => {
+        // Env missing etc.: stay on the form; submit surfaces the error.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,7 +56,6 @@ function LoginForm() {
         return;
       }
       router.replace(safeNext(searchParams.get('next')));
-      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed. Check the Supabase environment settings.');
     } finally {
@@ -41,18 +64,16 @@ function LoginForm() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12">
-      <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-burgundy text-gold shadow-sm">
-          <Mail size={20} aria-hidden />
-        </span>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-burgundy">End-of-Year Letters</p>
-      </div>
-      <h1 className="mt-4 font-serif text-4xl font-bold text-burgundy-dark">Admin sign in</h1>
-      <p className="mt-2 text-sm leading-6 text-stone-600">
-        Access is verified on the server against the <code>user_roles</code> admin role after sign-in.
-      </p>
-      <Card padding="lg" className="mt-6">
+    <AdminCentered
+      title="Admin sign in"
+      intro={
+        <p>
+          Access is checked against the{' '}
+          <code className="rounded-full bg-burgundy/5 px-1.5 py-0.5 font-mono text-xs text-burgundy">user_roles</code>{' '}
+          admin role after sign-in, and every query is bound by database row-level security.
+        </p>
+      }
+    >
         <form onSubmit={onSubmit} className="space-y-4">
           <Field
             id="email"
@@ -74,7 +95,7 @@ function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
           />
           {error ? (
-            <Notice kind="error" title="Sign-in failed">
+            <Notice kind="error" title="Sign-in failed" className="admin-notice-error rounded-[20px]">
               {error}
             </Notice>
           ) : null}
@@ -82,19 +103,30 @@ function LoginForm() {
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>
         </form>
-      </Card>
-    </main>
+    </AdminCentered>
   );
 }
 
 function LoginFallback() {
   return (
-    <main aria-busy="true" aria-label="Loading sign-in form" className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12">
-      <Skeleton className="h-4 w-40" />
-      <Skeleton className="mt-3 h-10 w-56" />
-      <div className="mt-6 space-y-4 rounded-3xl border border-[#ecdfc2] bg-white/85 p-6">
-        <Skeleton className="h-11 w-full" />
-        <Skeleton className="h-11 w-full" />
+    <main
+      aria-busy="true"
+      aria-label="Loading sign-in form"
+      className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12 sm:max-w-lg"
+    >
+      <div aria-hidden className="flex items-end gap-4">
+        <Skeleton className="h-14 w-14 shrink-0 rounded-[10px]" />
+        <div className="space-y-2 pb-1">
+          <Skeleton className="h-3 w-40" />
+          <Skeleton className="h-5 w-28" />
+        </div>
+      </div>
+      <Skeleton className="mt-5 h-11 w-64 max-w-full" />
+      <Skeleton className="mt-3 h-4 w-80 max-w-full" />
+      <div aria-hidden className="admin-glass relative mt-7 space-y-4 overflow-hidden p-6 sm:p-8">
+        <span className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
+        <Skeleton className="h-11 w-full rounded-xl" />
+        <Skeleton className="h-11 w-full rounded-xl" />
         <Skeleton className="h-12 w-full rounded-full" />
       </div>
       <span className="sr-only" role="status">

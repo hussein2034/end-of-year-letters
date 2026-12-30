@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { Playfair_Display, Figtree, Caveat } from 'next/font/google';
+const playfair=Playfair_Display({subsets:['latin'],variable:'--font-playfair'});
+const figtree=Figtree({subsets:['latin'],variable:'--font-figtree'});
+const caveat=Caveat({subsets:['latin'],variable:'--font-caveat'});
 import BottomNav from '@/components/BottomNav';
 import TopNav from '@/components/TopNav';
 import ClientShell from '@/components/ClientShell';
@@ -23,7 +27,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${playfair.variable} ${figtree.variable} ${caveat.variable}`}>
       <body>
         <a
           href="#main-content"

@@ -229,6 +229,7 @@ function WriteForm() {
 
   return (
     <PageShell
+      eyebrow="The writing desk"
       title={editId ? 'Edit your letter' : 'Write a letter'}
       subtitle="Seal it, then share the link or send it direct to a username."
       wide
@@ -248,31 +249,31 @@ function WriteForm() {
               hint="They type this name to open the letter — spell it the way they will."
             />
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-burgundy-dark">Your message</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Your message</span>
               <textarea
                 className="field min-h-56 font-serif text-base leading-relaxed"
                 value={message} maxLength={20000}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={'Dear …\n\nWrite from the heart. Line breaks are kept exactly as you type them.'}
               />
-              <span className="mt-1 block text-right text-xs text-stone-500">{message.length} / 20,000</span>
+              <span className="mt-1 block text-right text-xs text-ink-mute">{message.length} / 20,000</span>
             </label>
 
             <div>
-              <p className="mb-2 text-sm font-medium text-burgundy-dark">Opening style</p>
+              <p className="mb-2 text-sm font-semibold text-[#2A0D12]">Opening style</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:gap-3">
                 {OPENING_STYLES.map((s) => (
                   <button
                     key={s.key} type="button" onClick={() => setStyle(s.key)}
                     aria-pressed={style === s.key}
-                    className={`rounded-2xl border px-3 py-3 text-left transition ${
+                    className={`pressable rounded-[20px] border px-4 py-3.5 text-left ${
                       style === s.key
-                        ? 'border-burgundy bg-burgundy text-white shadow'
-                        : 'border-burgundy/20 bg-white/80 hover:border-burgundy/50'
+                        ? 'border-[#5A0F1E] bg-[#5A0F1E] text-white shadow-[0_14px_30px_rgba(90,15,30,0.3)]'
+                        : 'glass-soft text-[#2A0D12] hover:bg-white/70'
                     }`}
                   >
                     <span className="block text-sm font-semibold">{s.label}</span>
-                    <span className={`mt-0.5 block text-xs ${style === s.key ? 'text-cream/80' : 'text-stone-500'}`}>
+                    <span className={`mt-0.5 block text-xs ${style === s.key ? 'text-cream/80' : 'text-ink-mute'}`}>
                       {s.blurb}
                     </span>
                   </button>
@@ -283,10 +284,10 @@ function WriteForm() {
         </Card>
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <Sparkles size={20} className="text-gold" /> AI draft — blend 1–4 tones
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <Sparkles size={20} className="text-[#8A6A1F]" /> AI draft — blend 1–4 tones
           </h2>
-          <p className="mt-1 text-sm text-stone-600">
+          <p className="mt-1 text-sm text-ink-soft">
             Pick up to four of the thirty tones, add what you want to say, and get a draft to edit.
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -301,8 +302,8 @@ function WriteForm() {
                         : prev.length >= 4 ? prev : [...prev, tone],
                     )
                   }
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                    active ? 'border-burgundy bg-burgundy text-white' : 'border-burgundy/25 bg-white/80 text-burgundy hover:border-burgundy'
+                  className={`chip px-3.5 py-1.5 text-xs font-semibold ${
+                    active ? 'chip-active' : ''
                   } ${!active && tones.length >= 4 ? 'opacity-40' : ''}`}
                 >
                   {tone}
@@ -310,9 +311,9 @@ function WriteForm() {
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-stone-500">{tones.length} / 4 tones selected{tones.length ? `: ${tones.join(' + ')}` : ''}</p>
+          <p className="mt-2 text-xs text-ink-mute">{tones.length} / 4 tones selected{tones.length ? `: ${tones.join(' + ')}` : ''}</p>
           <label className="mt-3 block">
-            <span className="mb-1 block text-sm font-medium text-burgundy-dark">What do you want to say? (optional)</span>
+            <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">What do you want to say? (optional)</span>
             <textarea
               className="field min-h-20" value={aiContext} maxLength={2000}
               onChange={(e) => setAiContext(e.target.value)}
@@ -325,7 +326,7 @@ function WriteForm() {
           </Button>
           {aiNotice ? <div className="mt-3"><Notice kind="info">{aiNotice}</Notice></div> : null}
           {aiDraft ? (
-            <div className="mt-4 rounded-2xl border border-gold/50 bg-[#fffdf5] p-4">
+            <div className="letter-paper mt-4 p-5 pt-7">
               <p className="whitespace-pre-wrap font-serif leading-relaxed">{aiDraft}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button type="button" onClick={() => { setMessage(aiDraft); setAiDraft(null); }}>
@@ -342,10 +343,10 @@ function WriteForm() {
         </Card>
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <ImagePlus size={20} className="text-gold" /> Memory book photos ({activePhotos.length}/{MAX_PHOTOS})
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <ImagePlus size={20} className="text-[#8A6A1F]" /> Memory book photos ({activePhotos.length}/{MAX_PHOTOS})
           </h2>
-          <p className="mt-1 text-sm text-stone-600">
+          <p className="mt-1 text-sm text-ink-soft">
             Up to five photos with a caption and a note each. Photos are erased 24 hours after
             the letter is opened; the message stays.
           </p>
@@ -360,13 +361,13 @@ function WriteForm() {
           </Button>
           <div className="mt-4 space-y-4">
             {activePhotos.map((p, idx) => (
-              <div key={p.key} className="flex gap-3 rounded-2xl border border-burgundy/10 bg-white/70 p-3">
+              <div key={p.key} className="glass-soft flex gap-3 rounded-[20px] p-3">
                 {p.previewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.previewUrl} alt={p.caption || `Photo ${idx + 1}`}
-                    className="h-24 w-24 shrink-0 rounded-xl object-cover" />
+                    className="polaroid h-24 w-24 shrink-0 object-cover !p-1.5" />
                 ) : (
-                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-stone-200 text-xs text-stone-500">
+                  <div className="polaroid flex h-24 w-24 shrink-0 items-center justify-center text-center text-xs text-ink-mute">
                     No preview
                   </div>
                 )}
@@ -384,7 +385,7 @@ function WriteForm() {
                 </div>
                 <button
                   type="button" aria-label={`Remove photo ${idx + 1}`}
-                  className="self-start rounded-full p-2 text-red-700 hover:bg-red-50"
+                  className="glass-soft pressable self-start rounded-full p-2 text-[#5A0F1E] hover:bg-white/70"
                   onClick={() => setPhotos((prev) =>
                     p.existingId
                       ? prev.map((x) => x.key === p.key ? { ...x, removed: true } : x)
@@ -399,11 +400,11 @@ function WriteForm() {
         </Card>
 
         <Card>
-          <h2 className="font-serif text-xl font-semibold text-burgundy-dark">Send it</h2>
+          <h2 className="font-serif text-xl font-semibold text-[#2A0D12]">Send it</h2>
           <div className="mt-4 grid gap-5 md:grid-cols-2 lg:gap-8">
-            <div className="rounded-2xl border border-burgundy/10 bg-white/60 p-4">
-              <h3 className="font-semibold text-burgundy-dark">Publish a share link</h3>
-              <p className="mt-1 text-sm text-stone-600">
+            <div className="glass-soft rounded-[20px] p-4 sm:p-5">
+              <h3 className="font-semibold text-[#2A0D12]">Publish a share link</h3>
+              <p className="mt-1 text-sm text-ink-soft">
                 Anyone with the link opens it by typing the recipient name. Only a hash of the
                 link is stored, so copy it now — you can always mint a fresh link later.
               </p>
@@ -421,7 +422,7 @@ function WriteForm() {
               </Button>
               {shareUrl ? (
                 <div className="mt-3 space-y-2">
-                  <div className="break-all rounded-xl bg-burgundy/5 px-3 py-2 text-sm font-medium text-burgundy">
+                  <div className="glass-soft break-all rounded-[12px] px-3 py-2.5 text-sm font-semibold text-[#5A0F1E]">
                     {shareUrl}
                   </div>
                   <div className="flex gap-2">
@@ -444,9 +445,9 @@ function WriteForm() {
               ) : null}
             </div>
 
-            <div className="rounded-2xl border border-burgundy/10 bg-white/60 p-4">
-              <h3 className="font-semibold text-burgundy-dark">Send direct to a username</h3>
-              <p className="mt-1 text-sm text-stone-600">
+            <div className="glass-soft rounded-[20px] p-4 sm:p-5">
+              <h3 className="font-semibold text-[#2A0D12]">Send direct to a username</h3>
+              <p className="mt-1 text-sm text-ink-soft">
                 Lands in their Letters inbox. Send named, or anonymously if they allow it.
               </p>
               <div className="mt-3 flex gap-2">
@@ -466,15 +467,15 @@ function WriteForm() {
                       <button
                         type="button"
                         onClick={() => setSelected(p)}
-                        className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-sm ${
-                          selected?.id === p.id ? 'border-burgundy bg-burgundy/5' : 'border-stone-200 bg-white'
+                        className={`flex w-full items-center justify-between pressable rounded-[12px] border px-3 py-2.5 text-left text-sm ${
+                          selected?.id === p.id ? 'border-[#5A0F1E] bg-white/70' : 'border-white/85 bg-white/55 backdrop-blur hover:bg-white/70'
                         }`}
                       >
                         <span>
-                          <span className="font-semibold text-burgundy-dark">{p.display_name || 'Letters user'}</span>{' '}
-                          <span className="text-stone-500">@{p.username || '—'}</span>
+                          <span className="font-semibold text-[#2A0D12]">{p.display_name || 'Letters user'}</span>{' '}
+                          <span className="text-ink-mute">@{p.username || '—'}</span>
                           {p.allow_direct_letters === false ? (
-                            <span className="ml-2 text-xs text-red-700">not accepting direct letters</span>
+                            <span className="ml-2 text-xs text-burgundy">not accepting direct letters</span>
                           ) : null}
                         </span>
                         {selected?.id === p.id ? <Check size={16} className="text-burgundy" /> : null}
@@ -485,7 +486,7 @@ function WriteForm() {
               ) : null}
               <label className="mt-3 flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)}
-                  className="h-4 w-4 accent-[#6b1229]" />
+                  className="h-4 w-4 accent-[#5A0F1E]" />
                 Send anonymously (they will not see your name)
               </label>
               <Button type="button" disabled={busy !== null || !selected} onClick={onSendDirect} className="mt-3 w-full py-3">
@@ -505,7 +506,7 @@ function WriteForm() {
               Go to my letters
             </Button>
           </div>
-          <p className="mt-3 text-xs text-stone-500">
+          <p className="mt-3 text-xs text-ink-mute">
             No username yet for direct sends?{' '}
             <Link href="/profile" className="underline">Claim yours in Profile</Link>.
           </p>
@@ -513,7 +514,7 @@ function WriteForm() {
 
         {showPreview ? (
           <Card>
-            <h2 className="mb-2 text-center font-serif text-xl font-semibold text-burgundy-dark">
+            <h2 className="mb-2 text-center font-serif text-xl font-semibold text-[#2A0D12]">
               How {recipient.trim() || 'they'} will open it
             </h2>
             <OpeningReveal
@@ -522,18 +523,18 @@ function WriteForm() {
               recipientName={recipient.trim() || 'Friend'}
               senderLabel={anonymous ? 'From someone who cares' : `From ${profile?.display_name || 'you'}`}
             >
-              <div className="mx-auto max-w-md rounded-2xl bg-[#fffdf5] p-6 shadow">
+              <div className="letter-paper mx-auto max-w-md p-6 pt-8 sm:p-8 sm:pt-10">
                 <p className="whitespace-pre-wrap font-serif leading-relaxed">{message || 'Your message will appear here…'}</p>
                 {activePhotos.length ? (
                   <div className="memory-shelf mt-5 flex gap-3 overflow-x-auto pb-2">
                     {activePhotos.map((p, i) => (
-                      <figure key={p.key} className="w-44 shrink-0">
+                      <figure key={p.key} className="polaroid w-44 shrink-0">
                         {p.previewUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={p.previewUrl} alt={p.caption || `Photo ${i + 1}`} className="h-44 w-44 rounded-xl object-cover" />
+                          <img src={p.previewUrl} alt={p.caption || `Photo ${i + 1}`} className="h-40 w-full object-cover" />
                         ) : null}
-                        {p.caption ? <figcaption className="mt-1 text-center text-xs font-medium">{p.caption}</figcaption> : null}
-                        {p.note ? <p className="text-center text-xs text-stone-500">{p.note}</p> : null}
+                        {p.caption ? <figcaption className="mt-1.5 text-xl leading-tight">{p.caption}</figcaption> : null}
+                        {p.note ? <p className="hand text-center text-lg leading-tight text-ink-soft">{p.note}</p> : null}
                       </figure>
                     ))}
                   </div>

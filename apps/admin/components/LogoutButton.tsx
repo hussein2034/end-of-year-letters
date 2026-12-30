@@ -6,7 +6,9 @@ import { LogOut } from 'lucide-react';
 import { Button } from '@letters/ui';
 import { createClient } from '@/lib/supabase/client';
 
-export function LogoutButton() {
+/** Pill sign-out; `dark` is the translucent-cream variant for the burgundy
+ *  sidebar/top bar, the default is the glass pill on the cream ground. */
+export function LogoutButton({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
@@ -14,13 +16,13 @@ export function LogoutButton() {
       variant="secondary"
       size="sm"
       loading={busy}
+      className={tone === 'dark' ? 'admin-btn-dark' : undefined}
       onClick={async () => {
         setBusy(true);
         try {
           await createClient().auth.signOut();
         } finally {
           router.replace('/login');
-          router.refresh();
         }
       }}
     >

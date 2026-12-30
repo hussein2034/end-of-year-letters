@@ -46,8 +46,8 @@ export default {
         info: { DEFAULT: '#0369a1', tint: '#f0f9ff' },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', "'Segoe UI'", 'sans-serif'],
-        serif: ["'Playfair Display'", 'Georgia', 'serif'],
+        sans: ['var(--font-figtree)','system-ui','sans-serif'],
+        serif: ['var(--font-playfair)','Georgia','serif'],
       },
       maxWidth: {
         shell: '80rem',

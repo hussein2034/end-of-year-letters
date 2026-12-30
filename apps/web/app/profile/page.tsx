@@ -293,7 +293,7 @@ export default function ProfilePage() {
   const unread = notifications.filter((n) => !n.read_at).length;
 
   return (
-    <PageShell title="Profile" subtitle={user?.email ? `Signed in as ${user.email}` : undefined}>
+    <PageShell eyebrow="Your account" title="Profile" subtitle={user?.email ? `Signed in as ${user.email}` : undefined}>
       <div className="space-y-5">
         {setupPending ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
@@ -306,15 +306,15 @@ export default function ProfilePage() {
             { label: 'Opened', value: stats.opened },
           ].map((s) => (
             <Card key={s.label} className="py-4">
-              <p className="font-serif text-3xl font-bold text-burgundy">{s.value}</p>
-              <p className="text-xs uppercase tracking-wide text-stone-500">{s.label}</p>
+              <p className="font-serif text-3xl font-bold text-[#5A0F1E]">{s.value}</p>
+              <p className="eyebrow">{s.label}</p>
             </Card>
           ))}
         </div>
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <AtSign size={20} className="text-gold" /> Your public profile
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <AtSign size={20} className="text-[#8A6A1F]" /> Your public profile
           </h2>
           <div className="mt-4 space-y-4">
             <Field label="Display name" value={displayName} maxLength={80}
@@ -324,13 +324,13 @@ export default function ProfilePage() {
               placeholder="e.g. iconic"
               hint="3–24 chars: lowercase letters, numbers, dots, underscores. People send direct letters to this username." />
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-burgundy-dark">Bio</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Bio</span>
               <textarea className="field min-h-20" value={bio} maxLength={300}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="A line or two about you…" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-burgundy-dark">Profile visibility</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Profile visibility</span>
               <select className="field" value={visibility}
                 onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}>
                 <option value="public">Public — anyone can find my username</option>
@@ -347,7 +347,7 @@ export default function ProfilePage() {
               {busy === 'profile' ? 'Saving…' : 'Save profile'}
             </Button>
             {profile?.username ? (
-              <p className="text-center text-sm text-stone-500">
+              <p className="text-center text-sm text-ink-mute">
                 Your public page:{' '}
                 <Link href={`/u/${profile.username}`} className="font-medium text-burgundy underline">
                   /u/{profile.username}
@@ -358,8 +358,8 @@ export default function ProfilePage() {
         </Card>
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <Search size={20} className="text-gold" /> Find people
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <Search size={20} className="text-[#8A6A1F]" /> Find people
           </h2>
           <div className="mt-3 flex gap-2">
             <input className="field" placeholder="Search username or name…" value={searchQ}
@@ -372,20 +372,20 @@ export default function ProfilePage() {
               {searchResults.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-burgundy-dark">{p.display_name || 'Letters user'}</p>
-                    <p className="truncate text-sm text-stone-500">
+                    <p className="truncate font-semibold text-[#2A0D12]">{p.display_name || 'Letters user'}</p>
+                    <p className="truncate text-sm text-ink-mute">
                       @{p.username || '—'}{p.bio ? ` · ${p.bio}` : ''}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">
                     {p.username ? (
-                      <Link href={`/u/${p.username}`} className="rounded-full border border-burgundy/25 px-3 py-1.5 text-xs font-semibold text-burgundy">
+                      <Link href={`/u/${p.username}`} className="chip pressable inline-flex items-center px-3.5 py-1.5 text-xs font-semibold">
                         View
                       </Link>
                     ) : null}
                     {p.username ? (
                       <Link href={`/write?to=${encodeURIComponent(p.username)}`}
-                        className="rounded-full bg-burgundy px-3 py-1.5 text-xs font-semibold text-white">
+                        className="pressable rounded-full bg-[#5A0F1E] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(90,15,30,0.3)]">
                         Send letter
                       </Link>
                     ) : null}
@@ -398,9 +398,9 @@ export default function ProfilePage() {
 
         <Card>
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-              <Bell size={20} className="text-gold" /> Notifications
-              {unread ? <span className="rounded-full bg-burgundy px-2 py-0.5 text-xs font-bold text-white">{unread} new</span> : null}
+            <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+              <Bell size={20} className="text-[#8A6A1F]" /> Notifications
+              {unread ? <span className="rounded-full bg-[#5A0F1E] px-2.5 py-0.5 text-xs font-bold text-white">{unread} new</span> : null}
             </h2>
             {unread ? (
               <Button type="button" variant="ghost" className="text-xs" onClick={() => markRead()}>
@@ -409,7 +409,7 @@ export default function ProfilePage() {
             ) : null}
           </div>
           {notifications.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">
+            <p className="mt-3 text-sm text-ink-mute">
               Nothing yet. New direct letters and replies will show up here.
             </p>
           ) : (
@@ -417,7 +417,7 @@ export default function ProfilePage() {
               {notifications.map((n) => (
                 <li key={n.id} className={`flex items-start justify-between gap-3 py-3 ${n.read_at ? 'opacity-60' : ''}`}>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-burgundy-dark">
+                    <p className="text-sm font-medium text-[#2A0D12]">
                       {String(
                         n.payload?.title || n.payload?.message ||
                         (n.kind === 'letter_opened'
@@ -427,8 +427,8 @@ export default function ProfilePage() {
                             : n.kind.replaceAll('_', ' ')),
                       )}
                     </p>
-                    {n.payload?.body ? <p className="text-sm text-stone-500">{String(n.payload.body)}</p> : null}
-                    <p className="text-xs text-stone-400">{fmtDateTime(n.created_at)}</p>
+                    {n.payload?.body ? <p className="text-sm text-ink-mute">{String(n.payload.body)}</p> : null}
+                    <p className="text-xs text-ink-mute">{fmtDateTime(n.created_at)}</p>
                   </div>
                   {!n.read_at ? (
                     <Button type="button" variant="ghost" className="shrink-0 px-2 py-1 text-xs"
@@ -441,25 +441,25 @@ export default function ProfilePage() {
             </ul>
           )}
           <div className="mt-4 border-t border-burgundy/10 pt-4">
-            <h3 className="font-semibold text-burgundy-dark">Push notifications on this device</h3>
+            <h3 className="font-semibold text-[#2A0D12]">Push notifications on this device</h3>
             {pushState === 'unsupported' ? (
-              <p className="mt-1 text-sm text-stone-500">
+              <p className="mt-1 text-sm text-ink-mute">
                 This browser does not support web push. On iPhone, add Letters to your Home
                 Screen first (Share → Add to Home Screen), then open it from there.
               </p>
             ) : pushState === 'no-vapid' ? (
-              <p className="mt-1 text-sm text-stone-500">
+              <p className="mt-1 text-sm text-ink-mute">
                 Push is not configured yet (NEXT_PUBLIC_VAPID_PUBLIC_KEY is not set on the
                 server), so subscribing is disabled. In-app notifications above still work.
               </p>
             ) : pushState === 'denied' ? (
-              <p className="mt-1 text-sm text-stone-500">
+              <p className="mt-1 text-sm text-ink-mute">
                 Notifications are blocked for this site in your browser settings. Allow them
                 there, then come back. On iPhone, add Letters to your Home Screen first.
               </p>
             ) : pushState === 'on' ? (
               <div className="mt-2 flex items-center gap-3">
-                <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 text-sm font-medium text-[#8A6A1F]">
                   <Bell size={16} /> On for this device
                 </span>
                 <Button type="button" variant="secondary" disabled={busy === 'push'} onClick={disablePush}>
@@ -468,7 +468,7 @@ export default function ProfilePage() {
               </div>
             ) : (
               <div className="mt-2">
-                <p className="text-sm text-stone-500">
+                <p className="text-sm text-ink-mute">
                   Get notified the moment a direct letter arrives. On iPhone: Add to Home
                   Screen first, then enable here.
                 </p>
@@ -482,11 +482,11 @@ export default function ProfilePage() {
         </Card>
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <ShieldBan size={20} className="text-gold" /> Blocked senders
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <ShieldBan size={20} className="text-[#8A6A1F]" /> Blocked senders
           </h2>
           {blocks.length === 0 ? (
-            <p className="mt-2 text-sm text-stone-500">
+            <p className="mt-2 text-sm text-ink-mute">
               You have not blocked anyone. Block a sender from your{' '}
               <Link href="/inbox" className="underline">inbox</Link> if a letter crosses a line.
             </p>
@@ -494,7 +494,7 @@ export default function ProfilePage() {
             <ul className="mt-3 divide-y divide-burgundy/10">
               {blocks.map((b) => (
                 <li key={b.blocked_id} className="flex items-center justify-between py-3">
-                  <span className="font-medium text-burgundy-dark">{b.label}</span>
+                  <span className="font-medium text-[#2A0D12]">{b.label}</span>
                   <Button type="button" variant="secondary" onClick={() => unblock(b.blocked_id)}>
                     Unblock
                   </Button>
@@ -505,8 +505,8 @@ export default function ProfilePage() {
         </Card>
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <KeyRound size={20} className="text-gold" /> Change password
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <KeyRound size={20} className="text-[#8A6A1F]" /> Change password
           </h2>
           <div className="mt-4 space-y-4">
             <PasswordField label="New password" autoComplete="new-password" value={newPassword}
@@ -520,15 +520,15 @@ export default function ProfilePage() {
         </Card>
 
         <Card>
-          <h2 className="font-serif text-xl font-semibold text-burgundy-dark">Account</h2>
+          <h2 className="font-serif text-xl font-semibold text-[#2A0D12]">Account</h2>
           <Button type="button" variant="secondary" className="mt-4 w-full py-3" onClick={logout}>
             <LogOut size={16} /> Log out
           </Button>
-          <div className="mt-6 rounded-2xl border border-red-200 bg-red-50/60 p-4">
-            <h3 className="flex items-center gap-2 font-semibold text-red-800">
+          <div className="mt-6 rounded-[20px] border border-burgundy/25 bg-burgundy-mist/70 p-4 backdrop-blur sm:p-5">
+            <h3 className="flex items-center gap-2 font-serif text-lg font-semibold text-[#5A0F1E]">
               <Trash2 size={17} /> Delete account
             </h3>
-            <p className="mt-1 text-sm text-red-900/80">
+            <p className="mt-1 text-sm text-ink-soft">
               This permanently removes your profile, letters, photos and inbox. Type DELETE to
               confirm the request.
             </p>

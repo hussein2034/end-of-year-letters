@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import { Caveat, Figtree, Playfair_Display } from 'next/font/google';
 import './globals.css';
+
+const playfair = Playfair_Display({ subsets: ['latin'], variable: '--font-playfair' });
+const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree' });
+const caveat = Caveat({ subsets: ['latin'], variable: '--font-caveat' });
 
 export const metadata: Metadata = {
   title: 'Letters Admin',
@@ -8,13 +13,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#fff8e7',
+  themeColor: '#430b17',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="bg-cream text-[#2b0a12] antialiased">{children}</body>
+    <html lang="en" className={`${playfair.variable} ${figtree.variable} ${caveat.variable}`}>
+      <body className="font-sans text-ink antialiased">{children}</body>
     </html>
   );
 }

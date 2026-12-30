@@ -218,17 +218,17 @@ export default function RecipientPage() {
       ) : showReport ? (
         <Card className="text-left">
           <form onSubmit={sendReport} className="space-y-3">
-            <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-burgundy-dark">
+            <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-[#2A0D12]">
               <Flag size={17} /> Report this letter
             </h2>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium">Reason</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Reason</span>
               <select className="field" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
                 {REPORT_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium">Details (optional)</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Details (optional)</span>
               <textarea className="field min-h-20" value={reportDetails} maxLength={1000}
                 onChange={(e) => setReportDetails(e.target.value)}
                 placeholder="Anything the reviewer should know…" />
@@ -243,7 +243,7 @@ export default function RecipientPage() {
         </Card>
       ) : (
         <button type="button" onClick={() => setShowReport(true)}
-          className="inline-flex items-center gap-1 text-xs text-stone-500 underline hover:text-red-700">
+          className="inline-flex items-center gap-1 text-xs text-ink-mute underline hover:text-burgundy">
           <Flag size={12} /> Report this letter
         </button>
       )}
@@ -254,19 +254,19 @@ export default function RecipientPage() {
     return (
       <PageShell>
         <div className="rise mx-auto max-w-md pt-6 text-center">
-          <div className="envelope mx-auto rounded-3xl border border-burgundy/15 bg-[#fffdf5] px-6 py-12 shadow-xl">
-            <p className="text-xs uppercase tracking-[0.25em] text-stone-500">A sealed letter for you</p>
-            <div className="float-seal mx-auto mt-6 flex h-20 w-20 items-center justify-center rounded-full bg-burgundy shadow-lg ring-4 ring-gold/50">
-              <span className="font-serif text-3xl font-bold text-cream">L</span>
+          <div className="envelope mx-auto rounded-[26px] px-6 py-12 sm:px-10">
+            <p className="eyebrow relative z-10">A sealed letter for you</p>
+            <div className="seal float-seal relative z-10 mx-auto mt-6 flex h-20 w-20 items-center justify-center rounded-full">
+              <span className="font-serif text-3xl font-bold">L</span>
             </div>
-            <h1 className="mt-6 font-serif text-3xl font-bold text-burgundy-dark">
+            <h1 className="relative z-10 mt-6 font-serif text-3xl font-bold text-[#2A0D12] sm:text-4xl">
               Someone wrote to you.
             </h1>
-            <p className="mx-auto mt-2 max-w-xs text-sm text-stone-600">
+            <p className="relative z-10 mx-auto mt-2 max-w-xs text-sm text-ink-soft">
               Type your name exactly as they wrote it on the envelope to unseal your letter.
               No account, no PIN.
             </p>
-            <form onSubmit={openLetter} className="mx-auto mt-6 max-w-xs space-y-3 text-left">
+            <form onSubmit={openLetter} className="relative z-10 mx-auto mt-6 max-w-xs space-y-3 text-left">
               <Field label="Your name" value={name} autoComplete="name" maxLength={80}
                 onChange={(e) => setName(e.target.value)} placeholder="e.g. Adaeze" />
               <Button type="submit" disabled={busy === 'open'} className="w-full py-3">
@@ -277,7 +277,7 @@ export default function RecipientPage() {
           </div>
           {error ? <div className="mt-4 text-left"><Notice kind={setup ? 'warn' : 'error'}>{error}</Notice></div> : null}
           {reportBlock}
-          <p className="mt-8 text-sm text-stone-500">
+          <p className="mt-8 text-sm text-ink-mute">
             Want to write one back?{' '}
             <LinkButton href="/write" variant="ghost" className="px-1 py-0">
               <PenLine size={14} /> Create your own letter
@@ -298,50 +298,50 @@ export default function RecipientPage() {
           recipientName={opened.recipientName}
           senderLabel={opened.senderLabel}
         >
-          <article className="mx-auto max-w-xl rounded-3xl bg-[#fffdf5] p-6 shadow-xl sm:p-8">
-            <p className="whitespace-pre-wrap font-serif text-lg leading-relaxed text-stone-800">
+          <article className="letter-paper mx-auto max-w-xl p-6 pt-9 sm:p-9 sm:pt-11">
+            <p className="whitespace-pre-wrap font-serif text-lg leading-relaxed text-[#2A0D12]">
               {opened.message}
             </p>
 
             {opened.photos.length ? (
               <section className="mt-7 border-t border-burgundy/10 pt-5">
-                <h2 className="text-center text-xs font-semibold uppercase tracking-[0.25em] text-stone-500">
+                <h2 className="text-center eyebrow">
                   Memory book
                 </h2>
                 <div className="memory-shelf mt-4 flex gap-4 overflow-x-auto pb-3">
                   {opened.photos.map((p, i) => (
-                    <figure key={p.id} className="w-56 shrink-0">
+                    <figure key={p.id} className="polaroid w-56 shrink-0">
                       {p.displayUrl && !p.erased_at ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={p.displayUrl} alt={p.caption || `Memory photo ${i + 1}`}
-                          className="h-56 w-56 rounded-2xl object-cover shadow" />
+                          className="h-52 w-full object-cover" />
                       ) : (
-                        <div className="flex h-56 w-56 items-center justify-center rounded-2xl bg-stone-200 px-4 text-center text-xs text-stone-500">
+                        <div className="flex h-52 w-full items-center justify-center bg-[#F3DFAE]/70 px-4 text-center text-xs text-ink-mute">
                           This photo has been erased — photos live for 24 hours after opening. The words stay.
                         </div>
                       )}
                       {p.caption ? (
-                        <figcaption className="mt-2 text-center font-serif font-medium text-burgundy-dark">
+                        <figcaption className="mt-2 text-2xl leading-tight">
                           {p.caption}
                         </figcaption>
                       ) : null}
-                      {p.note ? <p className="mt-0.5 text-center text-sm text-stone-500">{p.note}</p> : null}
+                      {p.note ? <p className="hand mt-0.5 text-center text-lg leading-tight text-ink-soft">{p.note}</p> : null}
                     </figure>
                   ))}
                 </div>
-                <p className="text-center text-xs text-stone-400">
+                <p className="text-center text-xs text-ink-mute">
                   Photos are erased 24 hours after the letter is first opened.
                 </p>
               </section>
             ) : null}
 
-            <p className="mt-6 text-center text-sm text-stone-500">{opened.senderLabel}</p>
+            <p className="hand mt-6 text-center text-3xl">{opened.senderLabel}</p>
           </article>
         </OpeningReveal>
 
         <Card className="mt-6">
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <MessageCircleReply size={20} className="text-gold" /> Reply on this link
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <MessageCircleReply size={20} className="text-[#8A6A1F]" /> Reply on this link
           </h2>
           {replySent ? (
             <div className="mt-3">
@@ -354,7 +354,7 @@ export default function RecipientPage() {
               <Field label="Your name" value={replyName} maxLength={80}
                 onChange={(e) => setReplyName(e.target.value)} placeholder="So they know it is you" />
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-burgundy-dark">Your reply</span>
+                <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Your reply</span>
                 <textarea className="field min-h-28 font-serif leading-relaxed" value={replyMessage}
                   maxLength={5000} onChange={(e) => setReplyMessage(e.target.value)}
                   placeholder="Say it back…" />

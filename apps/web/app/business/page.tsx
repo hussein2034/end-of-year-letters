@@ -179,6 +179,7 @@ export default function BusinessPage() {
 
   return (
     <PageShell
+      eyebrow="For business"
       title="Letters for business"
       subtitle={`Customer letters that feel personal, not like bulk mail. ${BUSINESS_FREE_SENDS} free sends every month.`}
       wide
@@ -190,19 +191,19 @@ export default function BusinessPage() {
 
         <div className="grid gap-4 sm:grid-cols-3 lg:gap-6">
           <Card className="py-4 text-center">
-            <p className="font-serif text-3xl font-bold text-burgundy">
+            <p className="font-serif text-3xl font-bold text-[#5A0F1E]">
               {usage === null ? '—' : `${usage}/${BUSINESS_FREE_SENDS}`}
             </p>
-            <p className="text-xs uppercase tracking-wide text-stone-500">Sends used · {monthKey()}</p>
+            <p className="eyebrow">Sends used · {monthKey()}</p>
             {usage !== null ? (
-              <div className="mx-auto mt-3 h-2 max-w-40 overflow-hidden rounded-full bg-stone-200">
+              <div className="mx-auto mt-3 h-2 max-w-40 overflow-hidden rounded-full border border-white/85 bg-white/60">
                 <div
-                  className="h-full rounded-full bg-burgundy transition-all"
+                  className="h-full rounded-full bg-gradient-to-r from-[#8A2A44] to-[#5A0F1E] transition-all"
                   style={{ width: `${Math.min(100, (usage / BUSINESS_FREE_SENDS) * 100)}%` }}
                 />
               </div>
             ) : null}
-            <p className="mt-2 text-xs text-stone-500">
+            <p className="mt-2 text-xs text-ink-mute">
               {usageError
                 ? 'Usage cannot be read yet (quota service pending) — it will show here once that lands.'
                 : remaining === 0
@@ -211,18 +212,18 @@ export default function BusinessPage() {
             </p>
           </Card>
           <Card className="py-4 text-center">
-            <p className="font-serif text-3xl font-bold text-burgundy">{businessLetters.length}</p>
-            <p className="text-xs uppercase tracking-wide text-stone-500">Business letters</p>
+            <p className="font-serif text-3xl font-bold text-[#5A0F1E]">{businessLetters.length}</p>
+            <p className="eyebrow">Business letters</p>
           </Card>
           <Card className="py-4 text-center">
-            <p className="font-serif text-3xl font-bold text-burgundy">{openedCount}</p>
-            <p className="text-xs uppercase tracking-wide text-stone-500">Opened by customers</p>
+            <p className="font-serif text-3xl font-bold text-[#5A0F1E]">{openedCount}</p>
+            <p className="eyebrow">Opened by customers</p>
           </Card>
         </div>
 
         {history.length > 1 ? (
           <Card>
-            <h2 className="font-serif text-lg font-semibold text-burgundy-dark">Usage history</h2>
+            <h2 className="font-serif text-lg font-semibold text-[#2A0D12]">Usage history</h2>
             <ul className="mt-2 divide-y divide-burgundy/10 text-sm">
               {history.map((h) => (
                 <li key={h.month} className="flex justify-between py-2">
@@ -235,49 +236,49 @@ export default function BusinessPage() {
         ) : null}
 
         <Card>
-          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-burgundy-dark">
-            <Briefcase size={20} className="text-gold" /> Send a customer letter
+          <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">
+            <Briefcase size={20} className="text-[#8A6A1F]" /> Send a customer letter
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:gap-6">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-burgundy-dark">Business name</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Business name</span>
               <input className="field" value={businessName} maxLength={80}
                 onChange={(e) => setBusinessName(e.target.value)}
                 placeholder="e.g. Iconic Kreation" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-burgundy-dark">Customer name</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">Customer name</span>
               <input className="field" value={recipient} maxLength={80}
                 onChange={(e) => setRecipient(e.target.value)}
                 placeholder="They type this to open it" />
             </label>
           </div>
 
-          <p className="mb-2 mt-5 text-sm font-medium text-burgundy-dark">Template</p>
+          <p className="mb-2 mt-5 text-sm font-semibold text-[#2A0D12]">Template</p>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
             {BUSINESS_TEMPLATES.map((t) => (
               <button
                 key={t.key} type="button" aria-pressed={templateKey === t.key}
                 onClick={() => applyTemplate(t.key)}
-                className={`rounded-2xl border px-3 py-3 text-left transition ${
+                className={`pressable rounded-[20px] border px-4 py-3.5 text-left ${
                   templateKey === t.key
-                    ? 'border-burgundy bg-burgundy text-white shadow'
-                    : 'border-burgundy/20 bg-white/80 hover:border-burgundy/50'
+                    ? 'border-[#5A0F1E] bg-[#5A0F1E] text-white shadow-[0_14px_30px_rgba(90,15,30,0.3)]'
+                    : 'glass-soft text-[#2A0D12] hover:bg-white/70'
                 }`}
               >
                 <span className="block text-sm font-semibold">{t.label}</span>
-                <span className={`mt-0.5 block text-xs ${templateKey === t.key ? 'text-cream/80' : 'text-stone-500'}`}>
+                <span className={`mt-0.5 block text-xs ${templateKey === t.key ? 'text-cream/80' : 'text-ink-mute'}`}>
                   {t.blurb}
                 </span>
               </button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-stone-500">
+          <p className="mt-2 text-xs text-ink-mute">
             Switching template rewrites the message below with your business and customer names filled in.
           </p>
 
           <label className="mt-4 block">
-            <span className="mb-1 block text-sm font-medium text-burgundy-dark">
+            <span className="mb-1.5 block text-sm font-semibold text-[#2A0D12]">
               Message ({template.label})
             </span>
             <textarea className="field min-h-52 font-serif leading-relaxed" value={message}
@@ -285,9 +286,9 @@ export default function BusinessPage() {
           </label>
 
           <div className="mt-5 grid gap-5 md:grid-cols-2 lg:gap-8">
-            <div className="rounded-2xl border border-burgundy/10 bg-white/60 p-4">
-              <h3 className="font-semibold text-burgundy-dark">Send by link</h3>
-              <p className="mt-1 text-sm text-stone-600">
+            <div className="glass-soft rounded-[20px] p-4 sm:p-5">
+              <h3 className="font-semibold text-[#2A0D12]">Send by link</h3>
+              <p className="mt-1 text-sm text-ink-soft">
                 Publish and share the link by WhatsApp, email or DM. Counts as one monthly send.
               </p>
               <Button type="button" disabled={busy !== null || quotaKnownExhausted}
@@ -296,7 +297,7 @@ export default function BusinessPage() {
               </Button>
               {shareUrl ? (
                 <div className="mt-3 space-y-2">
-                  <div className="break-all rounded-xl bg-burgundy/5 px-3 py-2 text-sm font-medium text-burgundy">
+                  <div className="glass-soft break-all rounded-[12px] px-3 py-2.5 text-sm font-semibold text-[#5A0F1E]">
                     {shareUrl}
                   </div>
                   <Button type="button" variant="secondary" className="w-full"
@@ -306,9 +307,9 @@ export default function BusinessPage() {
                 </div>
               ) : null}
             </div>
-            <div className="rounded-2xl border border-burgundy/10 bg-white/60 p-4">
-              <h3 className="font-semibold text-burgundy-dark">Send direct to username</h3>
-              <p className="mt-1 text-sm text-stone-600">
+            <div className="glass-soft rounded-[20px] p-4 sm:p-5">
+              <h3 className="font-semibold text-[#2A0D12]">Send direct to username</h3>
+              <p className="mt-1 text-sm text-ink-soft">
                 If your customer is on Letters, send it straight to their inbox.
               </p>
               <div className="mt-3 flex gap-2">
@@ -324,11 +325,11 @@ export default function BusinessPage() {
                   {results.map((p) => (
                     <li key={p.id}>
                       <button type="button" onClick={() => setSelected(p)}
-                        className={`w-full rounded-xl border px-3 py-2 text-left text-sm ${
-                          selected?.id === p.id ? 'border-burgundy bg-burgundy/5' : 'border-stone-200 bg-white'
+                        className={`w-full pressable rounded-[12px] border px-3 py-2.5 text-left text-sm ${
+                          selected?.id === p.id ? 'border-[#5A0F1E] bg-white/70' : 'border-white/85 bg-white/55 backdrop-blur hover:bg-white/70'
                         }`}>
-                        <span className="font-semibold text-burgundy-dark">{p.display_name || 'Letters user'}</span>{' '}
-                        <span className="text-stone-500">@{p.username || '—'}</span>
+                        <span className="font-semibold text-[#2A0D12]">{p.display_name || 'Letters user'}</span>{' '}
+                        <span className="text-ink-mute">@{p.username || '—'}</span>
                       </button>
                     </li>
                   ))}
@@ -341,7 +342,7 @@ export default function BusinessPage() {
               </Button>
             </div>
           </div>
-          <p className="mt-3 text-xs text-stone-500">
+          <p className="mt-3 text-xs text-ink-mute">
             Want photos or a different opening style?{' '}
             <Link href={`/write?template=${templateKey}`} className="underline">
               Open this template in the full editor
@@ -350,7 +351,7 @@ export default function BusinessPage() {
         </Card>
 
         <Card>
-          <h2 className="font-serif text-xl font-semibold text-burgundy-dark">Recent business letters</h2>
+          <h2 className="font-serif text-xl font-semibold text-[#2A0D12]">Recent business letters</h2>
           {fetching ? (
             <Spinner label="Loading…" />
           ) : businessLetters.length === 0 ? (
@@ -363,15 +364,15 @@ export default function BusinessPage() {
               {businessLetters.map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <div>
-                    <p className="font-medium text-burgundy-dark">
+                    <p className="font-medium text-[#2A0D12]">
                       For {l.recipient_name}
-                      <span className="ml-2 text-xs font-normal capitalize text-stone-500">
+                      <span className="ml-2 text-xs font-normal capitalize text-ink-mute">
                         {(l.template_key || 'business').replaceAll('-', ' ')} · {l.status}
                       </span>
                     </p>
-                    <p className="text-xs text-stone-500">{fmtDate(l.created_at)}</p>
+                    <p className="text-xs text-ink-mute">{fmtDate(l.created_at)}</p>
                   </div>
-                  <span className={`inline-flex items-center gap-1 text-xs font-medium ${l.opened_at ? 'text-emerald-700' : 'text-stone-500'}`}>
+                  <span className={`inline-flex items-center gap-1 text-xs font-medium ${l.opened_at ? 'text-[#8A6A1F]' : 'text-ink-mute'}`}>
                     <Eye size={14} /> {l.opened_at ? `Opened ${fmtDate(l.opened_at)}` : 'Not opened yet'}
                   </span>
                 </li>

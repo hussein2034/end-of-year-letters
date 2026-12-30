@@ -2,9 +2,11 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
+ * Workers/OpenNext builds only — scripts/pages-build.mjs moves this file
+ * aside for the Cloudflare Pages static export, which has no middleware.
  * Refreshes the Supabase session and bounces signed-out visitors to /login.
- * This is only a first gate: every page/route handler re-verifies the
- * user_roles admin row server-side (lib/auth.ts).
+ * This is only a first gate: every page re-verifies the user_roles admin
+ * row (lib/auth.ts) and Postgres RLS is the actual data boundary.
  */
 export async function middleware(req: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

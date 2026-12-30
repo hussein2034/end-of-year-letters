@@ -20,10 +20,12 @@ function isCurrent(pathname: string | null, href: string): boolean {
 }
 
 /**
- * Admin navigation in two presentations of the same links:
- * - `sidebar`: vertical list for the >=lg sidebar.
- * - `top`: horizontally scrolling row for tablet/mobile top bar.
- * The current section gets aria-current="page" plus the burgundy fill.
+ * Admin navigation in two presentations of the same links, both on the dark
+ * burgundy ground:
+ * - `sidebar`: vertical pill list for the >=lg sidebar.
+ * - `top`: horizontally scrolling pill row for the tablet/mobile top bar.
+ * The current section gets aria-current="page" plus the envelope-cream pill
+ * with burgundy text; inactive pills are translucent cream glass.
  */
 export function AdminNav({ variant }: { variant: 'sidebar' | 'top' }) {
   const pathname = usePathname();
@@ -34,7 +36,7 @@ export function AdminNav({ variant }: { variant: 'sidebar' | 'top' }) {
       <ul
         className={
           sidebar
-            ? 'flex flex-col gap-1'
+            ? 'flex flex-col gap-1.5'
             : 'admin-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6'
         }
       >
@@ -47,17 +49,24 @@ export function AdminNav({ variant }: { variant: 'sidebar' | 'top' }) {
                 href={item.href}
                 aria-current={current ? 'page' : undefined}
                 className={cx(
-                  'flex items-center gap-2.5 rounded-full text-sm font-medium transition-colors',
+                  'group flex items-center gap-2.5 rounded-full text-sm font-semibold transition duration-150 active:scale-[0.98] motion-reduce:transition-none',
                   focusRingClass,
                   sidebar ? 'px-4 py-2.5' : 'border px-4 py-2',
                   current
-                    ? 'bg-burgundy text-white shadow-sm'
+                    ? 'bg-gradient-to-b from-cream-paper to-cream-envelope text-burgundy-dark shadow-[0_10px_24px_rgba(0,0,0,0.35),inset_0_1px_0_#fff]'
                     : sidebar
-                      ? 'text-stone-700 hover:bg-burgundy/5 hover:text-burgundy'
-                      : 'border-[#e0d2ae] bg-white/85 text-stone-700 hover:border-burgundy/50 hover:text-burgundy',
+                      ? 'text-cream/75 hover:bg-cream/10 hover:text-cream'
+                      : 'border-cream/25 bg-cream/10 text-cream/85 backdrop-blur hover:border-gold-soft/60 hover:bg-cream/20 hover:text-cream',
                 )}
               >
-                <Icon size={17} aria-hidden className={current ? 'text-gold' : 'text-gold/80'} />
+                <Icon
+                  size={17}
+                  aria-hidden
+                  className={cx(
+                    'shrink-0 transition-transform duration-150 group-hover:-rotate-6 motion-reduce:transition-none',
+                    current ? 'text-burgundy' : 'text-gold-bright',
+                  )}
+                />
                 {item.label}
               </Link>
             </li>

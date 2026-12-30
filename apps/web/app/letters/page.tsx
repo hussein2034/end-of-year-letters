@@ -161,7 +161,7 @@ export default function LettersPage() {
   if (loading) return <Spinner label="Loading your letters…" />;
 
   return (
-    <PageShell title="My letters" subtitle="Drafts, published letters, links and replies — all in one place." wide>
+    <PageShell eyebrow="Your desk" title="My letters" subtitle="Drafts, published letters, links and replies — all in one place." wide>
       <div className="space-y-4">
         {setupPending || setup ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
@@ -174,8 +174,8 @@ export default function LettersPage() {
             {(['all', 'draft', 'published', 'revoked', 'business'] as Filter[]).map((f) => (
               <button
                 key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${
-                  filter === f ? 'border-burgundy bg-burgundy text-white' : 'border-burgundy/25 bg-white/80 text-burgundy'
+                className={`chip px-3.5 py-1.5 text-xs font-semibold capitalize ${
+                  filter === f ? 'chip-active' : ''
                 }`}
               >
                 {f}
@@ -210,11 +210,14 @@ export default function LettersPage() {
               return (
                 <Card key={letter.id} className="flex flex-col">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="truncate font-serif text-xl font-semibold text-burgundy-dark">
+                    <span aria-hidden className="stamp h-11 w-11 shrink-0 text-lg">
+                      {(letter.recipient_name || 'L').charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate font-serif text-xl font-semibold text-[#2A0D12]">
                         For {letter.recipient_name}
                       </h2>
-                      <p className="text-xs text-stone-500">
+                      <p className="text-xs text-ink-mute">
                         {fmtDate(letter.created_at)} · {letter.opening_style} opening
                         {letter.is_business ? ' · business' : ''}
                       </p>
@@ -226,10 +229,10 @@ export default function LettersPage() {
                       {letter.status}
                     </Badge>
                   </div>
-                  <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm text-stone-600">
+                  <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm text-ink-soft">
                     {letter.message || '(empty draft)'}
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-mute">
                     <span className="inline-flex items-center gap-1">
                       <Eye size={13} /> {letter.opened_at ? `Opened ${fmtDateTime(letter.opened_at)}` : 'Not opened yet'}
                     </span>
@@ -247,7 +250,7 @@ export default function LettersPage() {
 
                   {freshLink?.letterId === letter.id ? (
                     <div className="mt-3 space-y-2">
-                      <div className="break-all rounded-xl bg-burgundy/5 px-3 py-2 text-sm font-medium text-burgundy">
+                      <div className="glass-soft break-all rounded-[12px] px-3 py-2.5 text-sm font-semibold text-[#5A0F1E]">
                         {freshLink.url}
                       </div>
                       <Button type="button" variant="secondary" className="w-full"
@@ -270,13 +273,13 @@ export default function LettersPage() {
                         <Ban size={14} /> Revoke
                       </Button>
                     ) : null}
-                    <Button type="button" variant="ghost" className="text-red-700"
+                    <Button type="button" variant="ghost" className="text-burgundy"
                       disabled={busyId === letter.id} onClick={() => remove(letter)}>
                       <Trash2 size={14} /> Delete
                     </Button>
                   </div>
                   <div className="mt-3 flex items-center gap-2 text-xs">
-                    <label className="text-stone-500" htmlFor={`expiry-${letter.id}`}>Link expiry:</label>
+                    <label className="text-ink-mute" htmlFor={`expiry-${letter.id}`}>Link expiry:</label>
                     <select
                       id={`expiry-${letter.id}`} className="field w-auto py-1.5 text-xs"
                       value={expiryChoice[letter.id] || 'never'}

@@ -1,4 +1,8 @@
+'use client';
+
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Download, Search } from 'lucide-react';
 import { Button, Card, Field } from '@letters/ui';
 import { buttonClassName } from '@letters/ui/classes';
@@ -13,10 +17,9 @@ import {
   tdClass,
   thClass,
 } from '@/components/AdminShell';
-import { SETUP_MESSAGE, isSchemaMissing, requireAdminPage } from '@/lib/auth';
-import { PAGE_SIZE, formatDate, pageRange, parsePage, sanitizeSearch, totalPages } from '@/lib/pagination';
-
-export const dynamic = 'force-dynamic';
+import { AdminSkeleton } from '@/components/AdminSkeleton';
+import { SETUP_MESSAGE, checkAdmin, isSchemaMissing, useAdminGuard } from '@/lib/auth';
+import { PAGE_SIZE, csvCell, formatDate, pageRange, parsePage, sanitizeSearch, totalPages } from '@/lib/pagination';
 
 interface AccountRow {
   id: string;
@@ -30,12 +33,122 @@ interface AccountRow {
   letters_opened: number;
 }
 
-export default async function AccountsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; page?: string }>;
-}) {
-  const ctx = await requireAdminPage('/accounts');
+interface AccountsData {
+  rows: AccountRow[];
+  count: number | null;
+  error: { code?: string; message: string } | null;
+}
+
+const EXPORT_BATCH = 1000;
+const EXPORT_MAX_ROWS = 50000; // hard cap so a runaway export cannot stream forever
+
+function AccountsInner() {
+  const ctx = useAdminGuard('/accounts');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const q = sanitizeSearch(searchParams.get('q') ?? undefined);
+  const page = parsePage(searchParams.get('page') ?? undefined);
+  const [data, setData] = useState<AccountsData | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (ctx.status !== 'ok') return;
+    const { supabase } = ctx;
+    const { from, to } = pageRange(page);
+    let cancelled = false;
+    setData(null);
+
+    (async () => {
+      let query = supabase
+        .from('admin_account_summary')
+        .select('id,email,display_name,username,created_at,last_active_at,letters_total,letters_published,letters_opened', {
+          count: 'exact',
+        })
+        .order('created_at', { ascending: false })
+        .range(from, to);
+      if (q) query = query.or(`email.ilike.%${q}%,display_name.ilike.%${q}%,username.ilike.%${q}%`);
+
+      const { data: rows, count, error } = await query;
+      if (!cancelled) {
+        setData({ rows: (rows ?? []) as AccountRow[], count, error: error ? { code: error.code, message: error.message } : null });
+      }
+    })().catch((err: unknown) => {
+      if (!cancelled) {
+        setData({ rows: [], count: null, error: { message: err instanceof Error ? err.message : 'Could not load accounts.' } });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.status, q, page]);
+
+  function onSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = sanitizeSearch(String(new FormData(event.currentTarget).get('q') ?? ''));
+    router.push(value ? `/accounts?q=${encodeURIComponent(value)}` : '/accounts');
+  }
+
+  /**
+   * Client-side CSV export (replaces the old /accounts/export route handler,
+   * which cannot exist in a static export). Re-verifies the admin role first;
+   * the rows themselves come from the security_invoker admin_account_summary
+   * view, so RLS caps a non-admin at their own row regardless. No letter
+   * content is exported.
+   */
+  async function onExport() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const verified = await checkAdmin();
+      if (verified.status !== 'ok') {
+        setExportError(
+          verified.status === 'setup' ? verified.message : 'Admin role required to export accounts.',
+        );
+        return;
+      }
+      const lines = ['id,email,display_name,username,created_at,last_active_at,letters_total,letters_published,letters_opened'];
+      for (let from = 0; from < EXPORT_MAX_ROWS; from += EXPORT_BATCH) {
+        let query = verified.supabase
+          .from('admin_account_summary')
+          .select('id,email,display_name,username,created_at,last_active_at,letters_total,letters_published,letters_opened')
+          .order('created_at', { ascending: false })
+          .range(from, from + EXPORT_BATCH - 1);
+        if (q) query = query.or(`email.ilike.%${q}%,display_name.ilike.%${q}%,username.ilike.%${q}%`);
+
+        const { data: batch, error } = await query;
+        if (error) throw new Error(error.message);
+        const rows = (batch ?? []) as AccountRow[];
+        for (const a of rows) {
+          lines.push(
+            [a.id, a.email, a.display_name, a.username, a.created_at, a.last_active_at, a.letters_total, a.letters_published, a.letters_opened]
+              .map(csvCell)
+              .join(','),
+          );
+        }
+        if (rows.length < EXPORT_BATCH) break;
+      }
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv; charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `letters-accounts-${stamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  if (ctx.status === 'loading' || (ctx.status === 'ok' && !data)) return <AdminSkeleton variant="table" />;
   if (ctx.status === 'setup') {
     return (
       <AdminShell title="Accounts">
@@ -43,30 +156,15 @@ export default async function AccountsPage({
       </AdminShell>
     );
   }
-  const params = await searchParams;
-  const q = sanitizeSearch(params.q);
-  const page = parsePage(params.page);
-  const { from, to } = pageRange(page);
-
-  let query = ctx.supabase
-    .from('admin_account_summary')
-    .select('id,email,display_name,username,created_at,last_active_at,letters_total,letters_published,letters_opened', {
-      count: 'exact',
-    })
-    .order('created_at', { ascending: false })
-    .range(from, to);
-  if (q) query = query.or(`email.ilike.%${q}%,display_name.ilike.%${q}%,username.ilike.%${q}%`);
-
-  const { data, count, error } = await query;
-  const rows = (data ?? []) as AccountRow[];
+  const { rows, count, error } = data as AccountsData;
   const pages = totalPages(count);
-  const exportHref = `/accounts/export${q ? `?q=${encodeURIComponent(q)}` : ''}`;
 
   return (
     <AdminShell title="Accounts" email={ctx.email}>
-      <Card padding="sm" className="mb-5">
-        <form method="get" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <Card padding="sm" className="admin-glass mb-5">
+        <form onSubmit={onSearch} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <Field
+            key={q}
             id="q"
             name="q"
             label="Search accounts"
@@ -85,11 +183,23 @@ export default async function AccountsPage({
               </Link>
             ) : null}
           </div>
-          <a href={exportHref} className={buttonClassName({ variant: 'secondary', className: 'sm:ml-auto' })}>
-            <Download size={16} aria-hidden /> Export CSV{q ? ' (filtered)' : ''}
-          </a>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={exporting}
+            onClick={onExport}
+            className="sm:ml-auto"
+          >
+            {exporting ? null : <Download size={16} aria-hidden />}
+            {exporting ? 'Exporting…' : `Export CSV${q ? ' (filtered)' : ''}`}
+          </Button>
         </form>
       </Card>
+      {exportError ? (
+        <div className="mb-5">
+          <ErrorNotice message={exportError} />
+        </div>
+      ) : null}
 
       {error ? (
         isSchemaMissing(error) ? (
@@ -111,8 +221,9 @@ export default async function AccountsPage({
         />
       ) : (
         <>
-          <p className="mb-2 text-sm text-stone-600">
-            {(count ?? rows.length).toLocaleString()} account{(count ?? rows.length) === 1 ? '' : 's'}
+          <p className="mb-2.5 text-sm text-ink-soft">
+            <strong className="font-serif text-base text-burgundy-dark">{(count ?? rows.length).toLocaleString()}</strong>{' '}
+            account{(count ?? rows.length) === 1 ? '' : 's'}
             {q ? ` matching “${q}”` : ''} · {PAGE_SIZE} per page
           </p>
           <TableWrap label="Accounts">
@@ -132,11 +243,11 @@ export default async function AccountsPage({
               <tbody>
                 {rows.map((a) => (
                   <tr key={a.id}>
-                    <td className={`${tdClass} break-all font-medium text-burgundy-dark`}>{a.email}</td>
+                    <td className={`${tdClass} break-all font-semibold text-burgundy-dark`}>{a.email}</td>
                     <td className={tdClass}>{a.display_name ?? '—'}</td>
                     <td className={tdClass}>{a.username ? `@${a.username}` : '—'}</td>
-                    <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(a.created_at)}</td>
-                    <td className={`${tdClass} whitespace-nowrap text-stone-600`}>{formatDate(a.last_active_at)}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-ink-soft`}>{formatDate(a.created_at)}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-ink-soft`}>{formatDate(a.last_active_at)}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_total).toLocaleString()}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_published).toLocaleString()}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_opened).toLocaleString()}</td>
@@ -153,5 +264,13 @@ export default async function AccountsPage({
         </>
       )}
     </AdminShell>
+  );
+}
+
+export default function AccountsPage() {
+  return (
+    <Suspense fallback={<AdminSkeleton variant="table" />}>
+      <AccountsInner />
+    </Suspense>
   );
 }

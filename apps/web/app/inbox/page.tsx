@@ -199,7 +199,7 @@ export default function InboxPage() {
   const pendingCount = deliveries.filter((d) => d.state === 'pending').length;
 
   return (
-    <PageShell wide title="Inbox" subtitle="Letters sent direct to you, and replies to letters you sent.">
+    <PageShell wide eyebrow="Postbox" title="Inbox" subtitle="Letters sent direct to you, and replies to letters you sent.">
       <div className="space-y-4">
         {setupPending || setup ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
@@ -218,7 +218,7 @@ export default function InboxPage() {
         {opened ? (
           <Card>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-serif text-xl font-semibold text-burgundy-dark">Your letter</h2>
+              <h2 className="font-serif text-xl font-semibold text-[#2A0D12]">Your letter</h2>
               <Button type="button" variant="ghost" onClick={() => setOpened(null)}>Close</Button>
             </div>
             <OpeningReveal
@@ -226,27 +226,27 @@ export default function InboxPage() {
               recipientName={opened.letter.recipient_name}
               senderLabel={opened.senderLabel}
             >
-              <div className="mx-auto max-w-md rounded-2xl bg-[#fffdf5] p-6 shadow">
+              <div className="letter-paper mx-auto max-w-md p-6 pt-8 sm:p-8 sm:pt-10">
                 <p className="whitespace-pre-wrap font-serif leading-relaxed">{opened.letter.message}</p>
                 {opened.photos.length ? (
                   <div className="memory-shelf mt-5 flex gap-3 overflow-x-auto pb-2">
                     {opened.photos.map((p) => (
-                      <figure key={p.id} className="w-44 shrink-0">
+                      <figure key={p.id} className="polaroid w-44 shrink-0">
                         {p.displayUrl && !p.erased_at ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={p.displayUrl} alt={p.caption || 'Memory photo'} className="h-44 w-44 rounded-xl object-cover" />
+                          <img src={p.displayUrl} alt={p.caption || 'Memory photo'} className="h-40 w-full object-cover" />
                         ) : (
-                          <div className="flex h-44 w-44 items-center justify-center rounded-xl bg-stone-200 px-3 text-center text-xs text-stone-500">
+                          <div className="flex h-40 w-full items-center justify-center bg-[#F3DFAE]/70 px-3 text-center text-xs text-ink-mute">
                             Photo erased (24 hours after opening)
                           </div>
                         )}
-                        {p.caption ? <figcaption className="mt-1 text-center text-xs font-medium">{p.caption}</figcaption> : null}
-                        {p.note ? <p className="text-center text-xs text-stone-500">{p.note}</p> : null}
+                        {p.caption ? <figcaption className="mt-1.5 text-xl leading-tight">{p.caption}</figcaption> : null}
+                        {p.note ? <p className="hand text-center text-lg leading-tight text-ink-soft">{p.note}</p> : null}
                       </figure>
                     ))}
                   </div>
                 ) : null}
-                <p className="mt-4 text-center text-xs text-stone-500">{opened.senderLabel}</p>
+                <p className="hand mt-4 text-center text-2xl">{opened.senderLabel}</p>
               </div>
             </OpeningReveal>
           </Card>
@@ -266,13 +266,16 @@ export default function InboxPage() {
               {deliveries.map((d) => (
                 <Card key={d.id}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="font-serif text-lg font-semibold text-burgundy-dark">
+                    <span aria-hidden className="stamp h-11 w-11 shrink-0 text-lg">
+                      {d.anonymous ? '?' : (d.letters?.recipient_name || 'L').charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-serif text-lg font-semibold text-[#2A0D12]">
                         {d.anonymous
                           ? 'An anonymous letter'
                           : `Letter from ${d.letters?.owner_id ? senderNames[d.letters.owner_id] || 'a Letters user' : 'a Letters user'}`}
                       </p>
-                      <p className="text-xs text-stone-500">
+                      <p className="text-xs text-ink-mute">
                         {fmtDateTime(d.sent_at)}
                         {d.letters?.recipient_name ? ` · addressed to ${d.letters.recipient_name}` : ''}
                         {d.opened_at ? ` · opened ${fmtDateTime(d.opened_at)}` : ''}
@@ -297,13 +300,13 @@ export default function InboxPage() {
                       <Button type="button" disabled={busyId === d.id} onClick={() => openDelivery(d)}>
                         <MailOpen size={15} /> {d.state === 'opened' ? 'Open again' : 'Open letter'}
                       </Button>
-                      <Button type="button" variant="ghost" className="text-red-700"
+                      <Button type="button" variant="ghost" className="text-burgundy"
                         disabled={busyId === d.id} onClick={() => block(d)}>
                         <Ban size={15} /> Block sender
                       </Button>
                     </div>
                   ) : (
-                    <p className="mt-3 text-sm text-stone-500">Blocked. Manage your block list in <Link href="/profile" className="underline">Profile</Link>.</p>
+                    <p className="mt-3 text-sm text-ink-mute">Blocked. Manage your block list in <Link href="/profile" className="underline">Profile</Link>.</p>
                   )}
                 </Card>
               ))}
@@ -328,13 +331,13 @@ export default function InboxPage() {
             ) : (
               replies.map((r) => (
                 <Card key={r.id}>
-                  <p className="flex items-center gap-2 text-sm font-semibold text-burgundy-dark">
-                    <MessageCircleReply size={16} className="text-gold" />
+                  <p className="flex items-center gap-2 text-sm font-semibold text-[#2A0D12]">
+                    <MessageCircleReply size={16} className="text-[#8A6A1F]" />
                     {r.sender_name || r.recipient_name || 'Someone'} replied
-                    {r.recipient_name ? <span className="font-normal text-stone-500">to your letter for {r.recipient_name}</span> : null}
+                    {r.recipient_name ? <span className="font-normal text-ink-mute">to your letter for {r.recipient_name}</span> : null}
                   </p>
-                  <p className="mt-2 whitespace-pre-wrap font-serif leading-relaxed">{r.message}</p>
-                  <p className="mt-2 text-xs text-stone-500">{fmtDateTime(r.created_at)}</p>
+                  <p className="letter-paper mt-3 whitespace-pre-wrap p-4 pt-6 font-serif leading-relaxed">{r.message}</p>
+                  <p className="mt-2 text-xs text-ink-mute">{fmtDateTime(r.created_at)}</p>
                 </Card>
               ))
             )}

@@ -43,11 +43,11 @@ export default function PublicProfilePage() {
         <Notice kind="error">{error}</Notice>
       ) : !profile ? (
         <Card className="py-10 text-center">
-          <AtSign className="mx-auto text-stone-400" size={32} />
-          <h1 className="mt-3 font-serif text-2xl font-bold text-burgundy-dark">
+          <span aria-hidden className="stamp mx-auto flex h-16 w-16"><AtSign size={28} /></span>
+          <h1 className="mt-3 font-serif text-2xl font-bold text-[#2A0D12]">
             @{username} is not here
           </h1>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-stone-600">
+          <p className="mx-auto mt-2 max-w-sm text-sm text-ink-soft">
             This username does not exist, or the profile is private. Check the spelling, or
             claim it yourself before someone else does.
           </p>
@@ -58,23 +58,24 @@ export default function PublicProfilePage() {
         </Card>
       ) : (
         <Card className="py-10 text-center">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-burgundy font-serif text-3xl font-bold text-cream ring-4 ring-gold/50">
+          <div aria-hidden className="stamp mx-auto flex h-24 w-24 rotate-[-2deg] text-4xl">
             {(profile.display_name || profile.username || 'L').charAt(0).toUpperCase()}
           </div>
-          <h1 className="mt-4 font-serif text-3xl font-bold text-burgundy-dark">
+          <p className="eyebrow mt-5">Send them a letter</p>
+          <h1 className="mt-2 font-serif text-3xl font-bold text-[#2A0D12] sm:text-4xl">
             {profile.display_name || 'Letters user'}
           </h1>
-          <p className="mt-1 font-medium text-stone-500">@{profile.username}</p>
+          <p className="hand mt-1 text-3xl leading-none">@{profile.username}</p>
           {profile.bio ? (
-            <p className="mx-auto mt-3 max-w-md text-stone-600">{profile.bio}</p>
+            <p className="mx-auto mt-3 max-w-md text-ink-soft">{profile.bio}</p>
           ) : null}
           {profile.allow_direct_letters === false ? (
-            <p className="mx-auto mt-5 max-w-sm text-sm text-stone-500">
+            <p className="mx-auto mt-5 max-w-sm text-sm text-ink-mute">
               {profile.display_name || 'This user'} is not accepting direct letters right now.
               You can still write them a letter and share the link yourself.
             </p>
           ) : (
-            <p className="mx-auto mt-5 max-w-sm text-sm text-stone-500">
+            <p className="mx-auto mt-5 max-w-sm text-sm text-ink-mute">
               Send a sealed letter straight to their inbox
               {profile.allow_anonymous_direct === false
                 ? ' — signed with your name (they do not accept anonymous letters).'

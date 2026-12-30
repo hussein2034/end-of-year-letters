@@ -1,19 +1,44 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';
-import { Card, Notice } from '@letters/ui';
+import { Notice } from '@letters/ui';
+import { AdminCentered } from '@/components/AdminCentered';
+import { AdminSkeleton } from '@/components/AdminSkeleton';
 import { LogoutButton } from '@/components/LogoutButton';
-import { getAdminContext } from '@/lib/auth';
+import { checkAdmin } from '@/lib/auth';
 
-export const dynamic = 'force-dynamic';
+export default function DeniedPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
 
-export default async function DeniedPage() {
-  const ctx = await getAdminContext();
-  const email = ctx.status === 'denied' || ctx.status === 'ok' ? ctx.email : null;
+  useEffect(() => {
+    let cancelled = false;
+    checkAdmin()
+      .then((ctx) => {
+        if (cancelled) return;
+        if (ctx.status === 'unauthenticated') {
+          router.replace('/login');
+          return;
+        }
+        setEmail(ctx.status === 'denied' || ctx.status === 'ok' ? ctx.email : null);
+        setReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  if (!ready) return <AdminSkeleton variant="centered" />;
+
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-burgundy">End-of-Year Letters</p>
-      <h1 className="mt-1 font-serif text-4xl font-bold text-burgundy-dark">Admin access denied</h1>
-      <Card padding="lg" className="mt-6">
-        <Notice kind="warn" title="No admin role on this account">
+    <AdminCentered title="Admin access denied">
+        <Notice kind="warn" title="No admin role on this account" className="admin-notice-warn rounded-[20px]">
           <p className="leading-6">
             {email ? (
               <>
@@ -28,10 +53,9 @@ export default async function DeniedPage() {
         </Notice>
         <div className="mt-5 flex items-center gap-3">
           <ShieldAlert size={18} className="shrink-0 text-gold" aria-hidden />
-          <p className="mr-auto text-sm text-stone-600">Sign out to try a different account.</p>
+          <p className="mr-auto text-sm text-ink-soft">Sign out to try a different account.</p>
           <LogoutButton />
         </div>
-      </Card>
-    </main>
+    </AdminCentered>
   );
 }
