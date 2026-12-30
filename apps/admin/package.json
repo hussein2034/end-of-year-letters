@@ -6,7 +6,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "deploy": "opennextjs-cloudflare build && wrangler deploy"
+    "deploy": "opennextjs-cloudflare build && wrangler deploy",
+    "pages:build": "node ../../scripts/pages-build.mjs admin"
   },
   "dependencies": {
     "next": "^15.0.0",

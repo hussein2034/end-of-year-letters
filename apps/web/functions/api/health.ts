@@ -1,0 +1,1 @@
+export const onRequestGet = () => Response.json({ok:true,target:'cloudflare-pages',note:'Static export + Pages Functions. Server-only features (AI draft, push dispatch, cron, photo signing) need Functions ports with secrets; see docs/CLOUDFLARE_PAGES.md'});

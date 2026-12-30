@@ -78,7 +78,7 @@ function normalizeOpened(data: any): OpenedLetter | { error: string } {
 
 export default function RecipientPage() {
   const params = useParams();
-  const token = decodeURIComponent(String(params?.token || ''));
+  const token = decodeURIComponent(String(params?.token && params.token !== '_' ? params.token : (typeof window !== 'undefined' ? window.location.pathname.split('/').filter(Boolean).pop() || '' : '')));
 
   const [name, setName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);

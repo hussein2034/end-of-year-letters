@@ -1,0 +1,8 @@
+name = "letters-web"
+pages_build_output_dir = "out"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+NEXT_PUBLIC_SUPABASE_URL = "https://rzoykwptulywqejitjku.supabase.co"
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nvrPZgO6DS6aOX6lhPpC8A_vJcgU7vh"

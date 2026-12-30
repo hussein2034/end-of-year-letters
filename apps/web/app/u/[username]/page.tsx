@@ -11,7 +11,7 @@ import type { Profile } from '@/lib/types';
 
 export default function PublicProfilePage() {
   const params = useParams();
-  const username = String(params?.username || '');
+  const username = String(params?.username && params.username !== '_' ? params.username : (typeof window !== 'undefined' ? window.location.pathname.split('/').filter(Boolean).pop() || '' : ''));
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
