@@ -189,6 +189,58 @@ function maybeShowUsernamePopup(){
     overlay.querySelector('.username-pop-cta').focus({preventScroll:true});
   },900);
 }
+/* Happy New Year 2027 popup — fires at local midnight into 1 Jan 2027
+   if the app is open, or on first open on 1-2 Jan. Once per browser,
+   never on recipient letter links, queues behind other popups. */
+const NEW_YEAR_POPUP_KEY='new-year-2027-popup-seen';
+function maybeShowNewYearPopup(){
+  if(isRecipientRoute()||document.querySelector('.new-year-pop-overlay')) return;
+  try{ if(localStorage.getItem(NEW_YEAR_POPUP_KEY)) return; }catch(e){}
+  const now=new Date(), start=new Date(2027,0,1), end=new Date(2027,0,3);
+  if(now<start){ setTimeout(maybeShowNewYearPopup, Math.min(start-now, 2147483647)); return; }
+  if(now>=end) return;
+  if(document.querySelector('.guide-overlay,.username-pop-overlay')){
+    setTimeout(maybeShowNewYearPopup,1500); return;
+  }
+  const overlay=document.createElement('div'); overlay.className='username-pop-overlay new-year-pop-overlay';
+  overlay.innerHTML=`<div class="username-pop-card" role="dialog" aria-modal="true" aria-labelledby="new-year-pop-title" aria-describedby="new-year-pop-body">
+    <button class="username-pop-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <div class="username-pop-art" aria-hidden="true">
+      <svg viewBox="0 0 220 132" role="img">
+        <rect x="46" y="34" width="128" height="82" rx="12" fill="#fffdf7" stroke="#e7d6b8" stroke-width="2"/>
+        <path d="M50 42l60 44 60-44" fill="none" stroke="#c69c4a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="110" cy="86" r="17" fill="#5a0f1e"/>
+        <path d="M110 77l2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.9-5.4 2.9 1-6-4.3-4.2 6-.9z" fill="#e8c678"/>
+        <path d="M30 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3zM190 18l2.4 5.6L198 26l-5.6 2.4L190 34l-2.4-5.6L182 26l5.6-2.4z" fill="#c69c4a"/>
+      </svg>
+    </div>
+    <p class="eyebrow username-pop-eyebrow">Letters</p>
+    <h2 id="new-year-pop-title">Happy New Year! 🎉</h2>
+    <p class="sub" id="new-year-pop-body">2027 is here. Thank you for sealing 2026 with us — who gets your first letter of the year?</p>
+    <button class="btn username-pop-cta" type="button">Write my first letter</button>
+    <button class="btn ghost username-pop-later" type="button">Maybe later</button>
+  </div>`;
+  document.body.appendChild(overlay);
+  document.body.classList.add('scroll-locked');
+  const close=()=>{
+    try{ localStorage.setItem(NEW_YEAR_POPUP_KEY,String(Date.now())); }catch(e){}
+    overlay.remove();
+    if(!document.querySelector('.guide-overlay,.username-pop-overlay')) document.body.classList.remove('scroll-locked');
+  };
+  overlay.querySelector('.username-pop-close').onclick=close;
+  overlay.querySelector('.username-pop-later').onclick=close;
+  overlay.addEventListener('click',e=>{ if(e.target===overlay) close(); });
+  overlay.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+  overlay.querySelector('.username-pop-cta').onclick=()=>{
+    close();
+    if(me){ location.hash='#/write'; }
+    else {
+      try{ localStorage.setItem('after-auth','#/write'); }catch(e){}
+      location.hash='#/auth';
+    }
+  };
+  overlay.querySelector('.username-pop-cta').focus({preventScroll:true});
+}
 async function api(path, opts = {}) {
   const { retry, ...fetchOpts } = opts;
   let r;
@@ -370,7 +422,7 @@ async function boot() {
   }
   me = (st && st.user) || null;
   if (me || isRecipientRoute() || location.hash.replace(/^#\/?/, '')) route(); // else painted landing stands
-  dismissWelcome(); maybeShowUsernamePopup(); idleLoadPlus();
+  dismissWelcome(); maybeShowNewYearPopup(); maybeShowUsernamePopup(); idleLoadPlus();
 }
 addEventListener('hashchange', route);
 const cleanToken = raw => {

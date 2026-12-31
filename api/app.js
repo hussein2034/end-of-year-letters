@@ -1658,6 +1658,39 @@ module.exports = async (req, res) => {
       }));
       return send(res, 200, { ok: true });
     }
+    if (route === 'cron/new-year-push' && (method === 'GET' || method === 'POST')) {
+      // Midnight Africa/Lagos = 23:00 UTC 31 Dec (Vercel cron schedule).
+      // Bearer CRON_SECRET only; idempotent via claim marker so a retry
+      // or double-fire never pushes twice.
+      const expected = process.env.CRON_SECRET || '';
+      const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      if (!expected || given.length !== expected.length ||
+          !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected)))
+        return send(res, 403, { error: 'Forbidden.' });
+      const claimed = await store.putIfAbsent('push/new-year-2027-sent.json',
+        Buffer.from(JSON.stringify({ claimedAt: Date.now() })), 'application/json').catch(() => false);
+      if (!claimed) return send(res, 200, { ok: true, alreadySent: true });
+      const paths = (await store.list('push-subs/')).filter(x => x.endsWith('.json'));
+      const payload = { title: 'Happy New Year \u{1F389}',
+        body: '2027 is here. Who gets your first letter of the year?',
+        url: '/#/write', tag: 'new-year-2027' };
+      let sent = 0, expired = 0, failed = 0;
+      for (let i = 0; i < paths.length; i += 20) {
+        await Promise.all(paths.slice(i, i + 20).map(async path => {
+          try {
+            const sub = await store.getJSON(path);
+            if (!sub || !sub.endpoint) { failed++; return; }
+            const r = await push.sendPush(sub, payload);
+            if (r.expired) { expired++; await store.del(path).catch(() => {}); }
+            else if (r.ok) sent++;
+            else failed++;
+          } catch (e) { failed++; }
+        }));
+      }
+      await store.putJSON('push/new-year-2027-sent.json',
+        { claimedAt: Date.now(), total: paths.length, sent, expired, failed }).catch(() => {});
+      return send(res, 200, { ok: true, total: paths.length, sent, expired, failed });
+    }
     if (route === 'cron/cleanup-photos' && (method === 'GET' || method === 'POST')) {
       // Vercel Cron (daily) + lazy erase on open. Bearer CRON_SECRET only.
       const expected = process.env.CRON_SECRET || '';
