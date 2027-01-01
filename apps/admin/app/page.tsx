@@ -188,53 +188,36 @@ export default function OverviewPage() {
         )
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {cards.map((card) => (
               <StatCard key={card.label} label={card.label} value={card.value} href={card.href} icon={card.icon} hint={card.hint} />
             ))}
           </div>
 
-          <div className="mb-3.5 mt-11 flex flex-wrap items-end gap-3">
-            <div className="mr-auto">
-              <p className="admin-eyebrow">Latest</p>
-              <h2 className="mt-1 font-serif text-2xl font-bold leading-tight text-burgundy-dark">Newest accounts</h2>
+          <section className="admin-glass mt-8 p-6 sm:p-8" aria-label="Newest accounts">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="mr-auto font-serif text-[22px] font-bold text-[#2a0d12]">Newest accounts</h2>
+              <Link href="/accounts" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>View all accounts</Link>
             </div>
-            <Link href="/accounts" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>
-              View all accounts
-            </Link>
-          </div>
-          {recentError ? (
-            <ErrorNotice message={recentError} />
-          ) : recentAccounts.length === 0 ? (
-            <EmptyState title="No accounts yet" message="New sign-ups will appear here as soon as people register." />
-          ) : (
-            <TableWrap label="Newest accounts">
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th scope="col" className={thClass}>Email</th>
-                    <th scope="col" className={thClass}>Username</th>
-                    <th scope="col" className={thClass}>Joined</th>
-                    <th scope="col" className={`${thClass} text-right`}>Letters</th>
-                    <th scope="col" className={`${thClass} text-right`}>Published</th>
-                    <th scope="col" className={`${thClass} text-right`}>Opened</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentAccounts.map((a) => (
-                    <tr key={a.id}>
-                      <td className={`${tdClass} font-semibold text-burgundy-dark`}>{a.email}</td>
-                      <td className={tdClass}>{a.username ? `@${a.username}` : '—'}</td>
-                      <td className={`${tdClass} whitespace-nowrap text-ink-soft`}>{formatDate(a.created_at)}</td>
-                      <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_total).toLocaleString()}</td>
-                      <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_published).toLocaleString()}</td>
-                      <td className={`${tdClass} text-right tabular-nums`}>{Number(a.letters_opened).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          )}
+            {recentError ? (
+              <div className="mt-5"><ErrorNotice message={recentError} /></div>
+            ) : recentAccounts.length === 0 ? (
+              <p className="mt-5 text-sm text-ink-soft">No accounts yet. New sign-ups will appear here as soon as people register.</p>
+            ) : (
+              <ul className="mt-3">
+                {recentAccounts.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-[#c69c4a]/25 py-3.5 text-sm">
+                    <span className="font-semibold text-[#2a0d12]">{a.display_name || (a.username ? `@${a.username}` : 'Account')}</span>
+                    <span aria-hidden className="text-ink-soft">·</span>
+                    <span className="break-all text-ink-soft">{a.email}</span>
+                    <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-ink-soft">
+                      {formatDate(a.created_at)} · {Number(a.letters_total).toLocaleString()} letters · {Number(a.letters_published).toLocaleString()} published · {Number(a.letters_opened).toLocaleString()} opened
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
     </AdminShell>

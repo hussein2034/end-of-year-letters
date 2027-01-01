@@ -16,7 +16,7 @@ export function SampleBanner() {
   }, []);
   if (!sample) return null;
   return (
-    <Notice kind="info" title="Preview sample data" className="admin-notice-info mb-5 rounded-[20px]">
+    <Notice kind="info" title="Preview sample data" className="admin-notice-info mb-6 rounded-[16px]">
       <p>
         This revamp preview shows invented sample accounts, letters, reports and visits only
         (@example.com). No actual user data is loaded, and actions here change nothing in

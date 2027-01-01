@@ -23,8 +23,7 @@ export function AdminSkeleton({ variant = 'table' }: { variant?: 'overview' | 't
         <Skeleton className="mt-5 h-11 w-64 max-w-full" />
         <Skeleton className="mt-3 h-4 w-80 max-w-full" />
         <div aria-hidden className="admin-glass relative mt-7 space-y-4 overflow-hidden p-6 sm:p-8">
-          <span className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
-          <Skeleton className="h-11 w-full rounded-xl" />
+            <Skeleton className="h-11 w-full rounded-xl" />
           <Skeleton className="h-11 w-full rounded-xl" />
           <Skeleton className="h-12 w-full rounded-full" />
         </div>
@@ -42,7 +41,6 @@ export function AdminSkeleton({ variant = 'table' }: { variant?: 'overview' | 't
         aria-hidden
         className="admin-sidebar sticky top-0 hidden h-dvh flex-col gap-7 px-5 py-6 lg:flex"
       >
-        <span className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
         <div className="flex items-center gap-3.5">
           <Skeleton className="admin-skeleton-dark h-12 w-12 shrink-0 rounded-[10px]" />
           <div className="space-y-2">
@@ -64,8 +62,7 @@ export function AdminSkeleton({ variant = 'table' }: { variant?: 'overview' | 't
       <div className="min-w-0">
         {/* Dark top bar skeleton (tablet + mobile) */}
         <header aria-hidden className="admin-sidebar relative lg:hidden">
-          <span className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
-          <div className="mx-auto flex w-full max-w-7xl items-center gap-3.5 px-4 pb-3 pt-5 sm:px-6">
+            <div className="mx-auto flex w-full max-w-7xl items-center gap-3.5 px-4 pb-3 pt-5 sm:px-6">
             <Skeleton className="admin-skeleton-dark h-12 w-12 shrink-0 rounded-[10px]" />
             <div className="mr-auto space-y-2">
               <Skeleton className="admin-skeleton-dark h-3 w-32" />
@@ -94,8 +91,7 @@ export function AdminSkeleton({ variant = 'table' }: { variant?: 'overview' | 't
             <div aria-hidden className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 7 }).map((_, i) => (
                 <div key={i} className="admin-glass relative overflow-hidden p-5 pt-6">
-                  <span className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
-                  <Skeleton className="h-3 w-24" />
+                            <Skeleton className="h-3 w-24" />
                   <Skeleton className="mt-3 h-10 w-20" />
                   <Skeleton className="mt-3 h-3 w-28" />
                 </div>

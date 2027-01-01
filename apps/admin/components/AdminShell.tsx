@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { EmptyState as UiEmptyState, Notice } from '@letters/ui';
 import { buttonClassName, cx, focusRingClass } from '@letters/ui/classes';
-import { AdminStamp } from './AdminCentered';
 import { AdminNav } from './AdminNav';
 import { LogoutButton } from './LogoutButton';
 import { SampleBanner } from './SampleBanner';
@@ -17,24 +16,8 @@ const SUBTITLES: Record<string, string> = {
   'Audit log': 'Admin actions, recorded as they happen.',
 };
 
-/** Brand lockup on the dark burgundy sidebar/top bar: cream stamp, gold
- *  eyebrow, Playfair wordmark, Caveat desk label. */
-function Brand() {
-  return (
-    <div className="flex items-center gap-3.5">
-      <AdminStamp tone="cream" />
-      <span className="min-w-0">
-        <span className="admin-eyebrow admin-eyebrow-on-dark block truncate">Letters</span>
-        <span className="mt-0.5 flex items-baseline gap-2">
-          <span className="font-serif text-[1.65rem] font-bold leading-none text-cream">Letters Admin</span>
-          <span aria-hidden className="font-hand text-xl leading-none text-gold-soft">
-            the letters desk
-          </span>
-        </span>
-      </span>
-    </div>
-  );
-}
+/* Figma Admin Overview: plain Playfair wordmark on dark burgundy. */
+function Brand(){return <span className="font-serif text-[26px] font-bold leading-none text-cream">Letters Admin</span>}
 
 /**
  * Desktop-first admin frame (design system p.73):
@@ -69,8 +52,7 @@ export function AdminShell({
       </a>
 
       {/* Sidebar (desktop) */}
-      <aside className="admin-sidebar admin-on-dark sticky top-0 hidden h-dvh flex-col gap-7 overflow-y-auto px-5 py-6 shadow-[12px_0_36px_rgba(74,12,28,0.25)] lg:flex">
-        <span aria-hidden className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
+      <aside className="admin-sidebar admin-on-dark sticky top-0 hidden h-dvh flex-col gap-9 overflow-y-auto px-7 py-9 lg:flex">
         <Brand />
         <AdminNav variant="sidebar" />
         <div className="mt-auto border-t border-cream/15 pt-4">
@@ -80,15 +62,13 @@ export function AdminShell({
               <span className="block truncate text-sm font-medium text-cream">{email}</span>
             </p>
           ) : null}
-          <LogoutButton tone="dark" />
         </div>
       </aside>
 
       <div className="min-w-0">
         {/* Top bar (tablet + mobile) */}
-        <header className="admin-sidebar admin-on-dark relative shadow-[0_12px_32px_rgba(74,12,28,0.28)] lg:hidden">
-          <span aria-hidden className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
-          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-3 px-4 pb-3 pt-5 sm:px-6">
+        <header className="admin-sidebar admin-on-dark relative lg:hidden">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-3 px-5 pb-3 pt-6 sm:px-6">
             <div className="mr-auto">
               <Brand />
             </div>
@@ -104,17 +84,13 @@ export function AdminShell({
           </div>
         </header>
 
-        <main id="admin-main" className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-          <header className="mb-7">
-            <p className="admin-eyebrow">End-of-Year Letters · Admin</p>
-            <h1 className="mt-1.5 font-serif text-4xl font-bold leading-tight text-burgundy-dark sm:text-[2.75rem]">
-              {title}
-            </h1>
-            {subtitle ? <p className="mt-2 max-w-2xl text-[0.95rem] leading-6 text-ink-soft">{subtitle}</p> : null}
-            <div aria-hidden className="mt-5 flex items-center gap-3">
-              <span className="admin-airmail h-1.5 w-24 shrink-0 rounded-full" />
-              <span className="h-px flex-1 bg-gradient-to-r from-gold-bright/70 via-gold-bright/30 to-transparent" />
+        <main id="admin-main" className="mx-auto w-full max-w-[1200px] px-5 py-7 sm:px-8 lg:px-12 lg:py-12">
+          <header className="mb-8 flex flex-wrap items-start gap-4">
+            <div className="mr-auto min-w-0">
+              <h1 className="font-serif text-[36px] font-bold leading-tight text-[#2a0d12]">{title}</h1>
+              {subtitle ? <p className="mt-1.5 max-w-2xl text-sm leading-6 text-ink-soft">{subtitle}</p> : null}
             </div>
+            <span className="hidden lg:block"><LogoutButton /></span>
           </header>
           <SampleBanner />
           {children}
@@ -155,52 +131,13 @@ export function EmptyState({
   return <UiEmptyState title={title} body={message} action={action} className="admin-glass" />;
 }
 
-/** Glass/cream stat card linking into the matching admin section: airmail
- *  top stripe, stamp icon, Playfair figure. */
-export function StatCard({
-  label,
-  value,
-  href,
-  icon,
-  hint,
-}: {
-  label: string;
-  value: number;
-  href: string;
-  icon?: React.ReactNode;
-  hint?: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className={cx(
-        'admin-glass group relative block overflow-hidden p-5 pt-6 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift active:scale-[0.98] motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-        focusRingClass,
-      )}
-    >
-      <span aria-hidden className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
-      <span className="flex items-start justify-between gap-3">
-        <span className="admin-eyebrow pt-1.5">{label}</span>
-        {icon ? (
-          <span className="admin-stamp flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] transition-transform duration-200 group-hover:rotate-0 motion-reduce:transition-none">
-            {icon}
-          </span>
-        ) : null}
-      </span>
-      <span className="mt-2 block font-serif text-[2.6rem] font-bold leading-none tabular-nums text-burgundy-dark">
-        {value.toLocaleString()}
-      </span>
-      {hint ? (
-        <span className="mt-2.5 block text-xs font-semibold text-gold">
-          {hint}{' '}
-          <span aria-hidden className="inline-block transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none">
-            →
-          </span>
-        </span>
-      ) : null}
-    </Link>
-  );
-}
+/* Figma stat card: gold label, Playfair figure, glass card. Icon/hint
+   props kept for callers; Figma frame shows label + figure only. */
+export function StatCard({label,value,href}:{label:string;value:number;href:string;icon?:React.ReactNode;hint?:string}){
+ return(<Link href={href} className={cx('admin-glass group block min-h-[132px] p-6 transition duration-200 hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transition-none motion-reduce:hover:translate-y-0',focusRingClass)}>
+ <span className="block text-[13px] font-bold text-gold">{label}</span>
+ <span className="mt-4 block font-serif text-[34px] font-bold leading-none tabular-nums text-[#2a0d12]">{value.toLocaleString()}</span>
+ </Link>)}
 
 /**
  * Horizontally scrolling glass table region. Focusable + labelled so

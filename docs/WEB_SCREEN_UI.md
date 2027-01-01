@@ -42,3 +42,18 @@ Mobile light + dark mirror the same screens at 375×812.
 No files under `apps/web/app/api`, `apps/web/app/auth`,
 `apps/web/functions`, `apps/web/lib`, `apps/admin/lib`, `supabase/` or
 `scripts/` were changed by this overhaul. Main/live untouched; revamp only.
+
+## Landing vs dashboard nav (2027-01-01)
+Signed-out landing has only the landing header (wordmark + Dark mode):
+no mobile bottom bar and no desktop centre dashboard pill / Write /
+inbox / avatar. Bottom bar and dashboard top nav render only when
+logged in (and not while auth is loading, so they never flash on
+landing). UI only; backend untouched.
+
+## Admin UI from Figma Admin frames (2027-01-01)
+Desktop/Mobile Admin Overview + Admin Sign-in (light/dark): flat dark
+burgundy sidebar with plain Letters Admin wordmark, text-only nav with
+translucent active pill, Sign out pill top-right, gold-label glass stat
+cards, Newest accounts glass list, centred sign-in card with Exit admin
+pill. Dark follows the stored letters-theme preference. All admin data
+queries, guards, sample mode and actions unchanged.

@@ -41,7 +41,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <ClientShell />
         <ToastProvider>
-          {/* Desktop (lg+): top nav. Mobile/tablet: glass bottom nav, always present. */}
+          {/* Logged-in dashboard only: desktop top nav + mobile glass bottom
+              nav. Signed-out landing gets its plain landing header instead. */}
           <TopNav />
           {children}
           <BottomNav />

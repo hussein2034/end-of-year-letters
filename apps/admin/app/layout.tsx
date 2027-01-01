@@ -18,7 +18,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${playfair.variable} ${figtree.variable} ${caveat.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${playfair.variable} ${figtree.variable} ${caveat.variable}`}>
+      <head><script dangerouslySetInnerHTML={{__html:"try{if(localStorage.getItem('letters-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}"}} /></head>
       <body className="font-sans text-ink antialiased">{children}</body>
     </html>
   );

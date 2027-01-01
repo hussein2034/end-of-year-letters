@@ -70,7 +70,7 @@ function LoginForm() {
 
   return (
     <AdminCentered
-      title="Admin sign in"
+      title="Admin sign-in"
       intro={
         <p>
           Access is checked against the{' '}
@@ -82,17 +82,17 @@ function LoginForm() {
         <form onSubmit={onSubmit} className="space-y-4">
           <Field
             id="email"
-            label="Email"
+            label="Admin email"
             type="email"
             autoComplete="email"
             required
-            placeholder="you@example.com"
+            placeholder="admin@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
           <PasswordField
             id="password"
-            label="Password"
+            label="Admin password"
             autoComplete="current-password"
             required
             placeholder="Your password"
@@ -105,7 +105,7 @@ function LoginForm() {
             </Notice>
           ) : null}
           <Button type="submit" size="lg" fullWidth loading={busy}>
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy ? 'Signing in…' : 'Sign in as admin'}
           </Button>
         </form>
     </AdminCentered>
@@ -129,7 +129,6 @@ function LoginFallback() {
       <Skeleton className="mt-5 h-11 w-64 max-w-full" />
       <Skeleton className="mt-3 h-4 w-80 max-w-full" />
       <div aria-hidden className="admin-glass relative mt-7 space-y-4 overflow-hidden p-6 sm:p-8">
-        <span className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
         <Skeleton className="h-11 w-full rounded-xl" />
         <Skeleton className="h-11 w-full rounded-xl" />
         <Skeleton className="h-12 w-full rounded-full" />

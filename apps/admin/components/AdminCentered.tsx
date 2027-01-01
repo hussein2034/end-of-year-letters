@@ -1,66 +1,25 @@
 import { Mail } from 'lucide-react';
-import { Card } from '@letters/ui';
 import { cx } from '@letters/ui/classes';
-
+/** Stamp motif kept for compatibility; Figma admin frames use plain wordmark. */
+export function AdminStamp({tone='burgundy',className=''}:{tone?:'burgundy'|'cream';className?:string}){
+ return(<span aria-hidden className={cx('admin-stamp flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px]',tone==='cream'&&'admin-stamp-cream',className)}><Mail size={21}/></span>)}
 /**
- * Stamp motif (design system): burgundy stamp with dashed cream
- * perforation border and a slight rotation. `cream` flips it to envelope
- * cream for the dark burgundy sidebar/top bar.
+ * Figma 'Web · Admin Sign-in': Letters Admin wordmark top-left, Exit admin
+ * pill top-right, centred cream card (gold eyebrow, Playfair title).
  */
-export function AdminStamp({
-  tone = 'burgundy',
-  className = '',
-}: {
-  tone?: 'burgundy' | 'cream';
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cx(
-        'admin-stamp flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px]',
-        tone === 'cream' && 'admin-stamp-cream',
-        className,
-      )}
-    >
-      <Mail size={21} />
-    </span>
-  );
-}
-
-/**
- * Centred single-card frame for login / denied / error / not-found:
- * stamp, gold eyebrow, Playfair title, then a glass card topped with the
- * airmail stripe. Desktop-first measure, full-width usable on mobile.
- */
-export function AdminCentered({
-  title,
-  intro,
-  children,
-}: {
-  title: string;
-  intro?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-12 sm:max-w-lg">
-      <div className="flex items-end gap-4">
-        <AdminStamp className="h-14 w-14" />
-        <div className="min-w-0 pb-0.5">
-          <p className="admin-eyebrow">End-of-Year Letters</p>
-          <p aria-hidden className="font-hand text-2xl leading-none text-burgundy-soft">
-            the letters desk
-          </p>
-        </div>
-      </div>
-      <h1 className="mt-5 font-serif text-4xl font-bold leading-tight text-burgundy-dark sm:text-[2.75rem]">
-        {title}
-      </h1>
-      {intro ? <div className="mt-2.5 text-sm leading-6 text-ink-soft">{intro}</div> : null}
-      <Card padding="lg" className="admin-glass relative mt-7 overflow-hidden">
-        <span aria-hidden className="admin-airmail absolute inset-x-0 top-0 h-1.5" />
-        {children}
-      </Card>
-    </main>
-  );
-}
+export function AdminCentered({title,intro,children}:{title:string;intro?:React.ReactNode;children:React.ReactNode}){
+ return(
+ <main className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-6 py-8 sm:px-10 lg:px-14">
+  <header className="flex items-center justify-between gap-4">
+   <span className="font-serif text-[26px] font-bold text-[#2a0d12] admin-wordmark">Letters Admin</span>
+   <a href="https://revamp.letters-web.pages.dev" className="rounded-full border border-[#5a0f1e]/50 bg-white/50 px-5 py-2.5 text-sm font-bold text-[#5a0f1e] backdrop-blur transition hover:bg-white/80">Exit admin</a>
+  </header>
+  <div className="flex flex-1 items-start justify-center pt-14 sm:pt-20">
+   <section className="admin-signin-card w-full max-w-[480px] rounded-[20px] border border-[#c69c4a]/25 bg-[#fffdf7]/90 p-7 shadow-[0_20px_50px_rgba(122,74,40,.14)] backdrop-blur sm:p-9">
+    <p className="admin-eyebrow">Administration</p>
+    <h1 className="mt-2 font-serif text-[34px] font-bold leading-tight text-[#2a0d12]">{title}</h1>
+    {intro?<div className="mt-2 text-sm leading-6 text-ink-soft">{intro}</div>:null}
+    <div className="mt-6">{children}</div>
+   </section>
+  </div>
+ </main>)}

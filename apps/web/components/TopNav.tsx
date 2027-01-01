@@ -11,11 +11,15 @@ const ITEMS=[
  {href:'/business',label:'Business',match:(p:string)=>p.startsWith('/business')},
 ];
 /* Figma 'Web Screen (Responsive)': Letters wordmark, centre glass pill
-   (Desk/Letters/Birthdays/Business), Write pill, inbox + avatar circles. */
+   (Desk/Letters/Birthdays/Business), Write pill, inbox + avatar circles.
+   Dashboard nav is logged-in only: the signed-out landing (and auth pages)
+   get the plain landing header — wordmark + Dark mode / Back, no centre
+   pill, no Write/inbox/avatar. While auth loads we also show the landing
+   header so the dashboard nav never flashes on the landing page. */
 export default function TopNav(){const pathname=usePathname()||'/';const{user,profile,loading}=useAuth(false);
 const initial=((profile?.display_name||user?.email||'H')[0]||'H').toUpperCase();
 const authRoute=['/login','/signup','/forgot','/reset'].some(r=>pathname.startsWith(r));
-if(authRoute||(!loading&&!user&&pathname==='/'))return(
+if(authRoute||loading||!user)return(
 <header className="sticky top-0 z-50 hidden lg:block">
 <nav aria-label="Main" className="mx-auto flex h-[104px] w-full max-w-[1440px] items-center justify-between px-14">
 <Link href="/" className="font-serif text-[28px] font-bold text-[#2a0d12]">Letters</Link>

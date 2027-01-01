@@ -238,3 +238,26 @@ textarea:focus {
     transform: none;
   }
 }
+
+/* Figma Admin frames (2027-01-01): flat burgundy sidebar, cleaner glass,
+   dark variant following the web app's stored theme preference. */
+.admin-sidebar { background: #5a0f1e; }
+.admin-glass { border-radius: 20px; background: rgba(255,252,246,.58); }
+.admin-table thead th { background: transparent; }
+.admin-table tbody tr:nth-child(even) { background: transparent; }
+[data-theme='dark'] body {
+  background: repeating-linear-gradient(90deg, rgba(239,202,132,.05) 0 1px, transparent 1px 72px),
+    linear-gradient(115deg,#2e1a20 0%,#24151a 45%,#1d1116 100%);
+  color: #faf3e6;
+}
+[data-theme='dark'] .admin-glass, [data-theme='dark'] .admin-signin-card {
+  background: rgba(55,37,43,.88); border-color: rgba(239,181,184,.22); color: #faf3e6;
+}
+[data-theme='dark'] h1, [data-theme='dark'] h2, [data-theme='dark'] h3,
+[data-theme='dark'] .admin-wordmark { color: #faf3e6 !important; }
+[data-theme='dark'] .text-\[\#2a0d12\] { color: #faf3e6 !important; }
+[data-theme='dark'] .text-ink-soft { color: #dcc5c3 !important; }
+[data-theme='dark'] .admin-eyebrow, [data-theme='dark'] .text-gold { color: #efca84 !important; }
+[data-theme='dark'] input:not([type='hidden']), [data-theme='dark'] select, [data-theme='dark'] textarea {
+  background-color: rgba(36,21,26,.8); color: #faf3e6;
+}

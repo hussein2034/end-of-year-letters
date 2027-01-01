@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LogOut } from 'lucide-react';
 import { Button } from '@letters/ui';
 import { createClient } from '@/lib/supabase/client';
 import { isPreviewSampleMode } from '@/lib/sample-data';
@@ -18,7 +17,7 @@ export function LogoutButton({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   }, []);
   if (sample) {
     return (
-      <span className="inline-flex items-center rounded-full border border-gold-bright/50 px-3 py-1.5 text-xs font-semibold text-gold-soft">
+      <span className="inline-flex items-center rounded-full border border-[#5a0f1e]/40 bg-white/50 px-5 py-2.5 text-sm font-bold text-[#5a0f1e] backdrop-blur">
         Sample preview
       </span>
     );
@@ -28,7 +27,7 @@ export function LogoutButton({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
       variant="secondary"
       size="sm"
       loading={busy}
-      className={tone === 'dark' ? 'admin-btn-dark' : undefined}
+      className={tone === 'dark' ? 'admin-btn-dark rounded-full px-5 py-2.5' : 'rounded-full border border-[#5a0f1e]/50 bg-white/50 px-5 py-2.5 font-bold text-[#5a0f1e] backdrop-blur hover:bg-white/80'}
       onClick={async () => {
         setBusy(true);
         try {
@@ -38,7 +37,6 @@ export function LogoutButton({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
         }
       }}
     >
-      {busy ? null : <LogOut size={15} aria-hidden />}
       {busy ? 'Signing out…' : 'Sign out'}
     </Button>
   );

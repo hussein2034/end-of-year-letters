@@ -25,7 +25,8 @@ function EnvelopeArt({ label = 'for you, sealed with love', className = '' }: { 
 
 function Landing() {
   return (
-    <main id="main-content" className="mx-auto w-full max-w-[1200px] px-6 pb-32 pt-6 sm:px-8 lg:px-0 lg:pb-20 lg:pt-16">
+    <main id="main-content" className="mx-auto w-full max-w-[1200px] px-6 pb-16 pt-6 sm:px-8 lg:px-0 lg:pb-20 lg:pt-16">
+      {/* Landing header only — no bottom bar / dashboard nav when signed out. */}
       <div className="flex items-center justify-between lg:hidden">
         <span className="font-serif text-[28px] font-bold text-[#2a0d12]">Letters</span>
         <ThemeToggle labelled />
