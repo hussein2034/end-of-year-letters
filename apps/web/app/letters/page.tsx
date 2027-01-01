@@ -161,7 +161,7 @@ export default function LettersPage() {
   if (loading) return <Spinner label="Loading your letters…" />;
 
   return (
-    <PageShell eyebrow="Your desk" title="My letters" subtitle="Drafts, published letters, links and replies — all in one place." wide>
+    <PageShell eyebrow="Your desk" title="My letters" subtitle="Drafts, sealed letters and replies, all in one place." wide>
       <div className="space-y-4">
         {setupPending || setup ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}

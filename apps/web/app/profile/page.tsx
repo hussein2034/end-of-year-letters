@@ -10,6 +10,7 @@ import {
   Button, Card, Field, Notice, PageShell, PasswordField, SetupNotice, Spinner, Toggle,
 } from '@/components/ui';
 import { useAuth } from '@/components/useAuth';
+import ThemeToggle from '@/components/ThemeToggle';
 import { createClient } from '@/lib/supabase/client';
 import { searchProfiles } from '@/lib/letters';
 import {
@@ -293,7 +294,7 @@ export default function ProfilePage() {
   const unread = notifications.filter((n) => !n.read_at).length;
 
   return (
-    <PageShell eyebrow="Your account" title="Profile" subtitle={user?.email ? `Signed in as ${user.email}` : undefined}>
+    <PageShell eyebrow="Profile" title="Your profile" subtitle={user?.email ? `Signed in as ${user.email}` : undefined}>
       <div className="space-y-5">
         {setupPending ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
@@ -311,6 +312,13 @@ export default function ProfilePage() {
             </Card>
           ))}
         </div>
+
+        <Card>
+          <p className="eyebrow">Appearance</p>
+          <h2 className="mt-2 font-serif text-xl font-bold text-[#2A0D12]">Theme</h2>
+          <p className="mt-1 text-[15px] text-ink-soft">Switch between the light and dark Letters desk.</p>
+          <div className="mt-4"><ThemeToggle labelled /></div>
+        </Card>
 
         <Card>
           <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#2A0D12]">

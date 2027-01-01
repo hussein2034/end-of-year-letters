@@ -29,7 +29,7 @@ export default function BirthdaysPage() {
   }
 
   return (
-    <PageShell eyebrow="Birthdays · Coming soon" title="Birthdays" subtitle="A new way to celebrate the people you love.">
+    <PageShell eyebrow="Birthdays" title="Coming soon" subtitle="Birthday letters are not available yet. We will let you know.">
       <Card className="relative overflow-hidden text-center">
         <span aria-hidden className={airmail} />
         <div className="relative px-1 py-8 sm:px-6 lg:py-12">

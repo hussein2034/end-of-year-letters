@@ -1,53 +1,124 @@
 'use client';
-/* Home — PDF DeskHomeLight (p74) desktop, Main (p3) mobile. Stop for approval. */
+/* Home — Figma 'Web Screen (Responsive)': Desktop · Home (signed in),
+   Web · Landing (signed out), Mobile · Home / Landing. UI only. */
 import Link from 'next/link';
-import { Lock } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import { useAuth } from '@/components/useAuth';
-const eyebrow='text-[11px] font-bold uppercase tracking-[0.22em] text-[#8a6a1f]';
-const btn='inline-flex items-center justify-center rounded-full bg-[#5a0f1e] px-7 py-3.5 text-sm font-bold text-white shadow-[0_14px_30px_rgba(90,15,30,.28)] transition hover:bg-[#430b17] active:scale-[.98]';
-const btnGhost='inline-flex items-center justify-center rounded-full border border-[#5a0f1e]/50 bg-white/40 px-6 py-3.5 text-sm font-bold text-[#5a0f1e] backdrop-blur transition hover:bg-white/70 active:scale-[.98]';
-function Seal({size=64}:{size?:number}){return(<span aria-hidden className="grid place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#8a2438,#5a0f1e_62%,#430b17)] text-[#e8c678] shadow-[0_10px_24px_rgba(90,15,30,.35)] ring-1 ring-[#e8c678]/60" style={{width:size,height:size}}><svg width={size*.48} height={size*.48} viewBox="0 0 24 24" fill="currentColor"><path d="M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z"/></svg></span>)}
-function EnvelopeArt({label,stamp,seal=64}:{label:string;stamp:string;seal?:number}){return(
-<div aria-hidden className="relative aspect-[1.62] w-full overflow-hidden rounded-[4px] bg-[linear-gradient(155deg,#f6e7c2,#ecd7a8_55%,#e6cf9c)] shadow-[0_28px_55px_rgba(122,74,40,.28)]">
-<svg className="absolute inset-0 h-full w-full" viewBox="0 0 600 370" preserveAspectRatio="none"><polygon points="0,0 600,0 300,205" fill="#f1deb2"/><polygon points="0,370 300,190 600,370" fill="#e9d29e" opacity=".65"/><path d="M0 0 L300 205 L600 0 M0 370 L300 190 L600 370" stroke="#b98d4a" strokeWidth="2" fill="none" opacity=".75"/></svg>
-<span className="absolute right-[13%] top-[10%] h-16 w-16 rounded-full border border-[#8a6a4a]/45"/><span className="absolute right-[9%] top-[16%] h-12 w-12 rounded-full border border-[#8a6a4a]/35"/>
-<span className="absolute right-[4%] top-[7%] grid h-16 w-[52px] rotate-2 place-items-center border-[3px] border-dashed border-[#fff6e8] bg-[#5a0f1e] font-serif text-2xl text-[#e8c678] shadow">{stamp}</span>
-<span className="absolute left-1/2 top-[54%] -translate-x-1/2 -translate-y-1/2"><Seal size={seal}/></span>
-{label?<span className="absolute bottom-[7%] left-[7%] -rotate-2 [font-family:var(--font-caveat)] text-[clamp(20px,2.4vw,34px)] font-semibold text-[#2a1210]">{label}</span>:null}
-<span className="absolute inset-x-0 bottom-0 h-[9px] bg-[repeating-linear-gradient(115deg,#5a0f1e_0_18px,#f3e3bd_18px_30px,#c69c4a_30px_48px,#f3e3bd_48px_60px)]"/>
-</div>)}
-function dateEyebrow(){return new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}).toUpperCase()}
-export default function Home(){const{user}=useAuth(false);return(
-<main id="main-content" className="mx-auto w-full max-w-[1440px] px-5 pb-[122px] pt-6 lg:px-16 lg:pb-20 lg:pt-14">
-<section className="hidden lg:grid lg:grid-cols-[minmax(380px,.9fr)_1.35fr] lg:items-center lg:gap-10">
-<div className="pb-24 pt-10"><p className={eyebrow}>{dateEyebrow()}</p>
-<h1 className="mt-4 font-serif text-[72px] font-bold leading-[1.02] tracking-[-0.02em] text-[#2a0d12]">Some words<br/>deserve a letter.</h1>
-<p className="mt-6 text-[17px] text-[#6b5750]">One envelope is waiting on your desk.</p>
-<div className="mt-8 flex gap-3"><Link href={user?'/inbox':'/write'} className={btn}>Break the seal</Link><Link href="/letters" className={btnGhost}>Later</Link></div></div>
-<div className="relative min-h-[560px]">
-<div className="absolute left-0 top-16 w-[76%] -rotate-3"><EnvelopeArt label="For Zara, from Kareem" stamp="K" seal={84}/></div>
-<figure className="absolute right-0 top-0 w-[27%] rotate-6 bg-white p-3 pb-4 shadow-[0_24px_50px_rgba(122,74,40,.25)]"><div className="grid aspect-[.92] place-items-center bg-[#e7d3ae] text-sm text-[#6b5750]">Photo</div><figcaption className="pt-2 text-center [font-family:var(--font-caveat)] text-2xl font-semibold">that evening</figcaption></figure>
-<aside className="absolute bottom-2 right-[3%] w-[30%] -rotate-1 border border-dashed border-[#5a0f1e]/35 bg-[#fffaf0]/90 p-6 shadow-[0_24px_50px_rgba(122,74,40,.22)] backdrop-blur"><p className={eyebrow}>Birthdays · Locked</p><p className="mt-2 font-serif text-[22px] font-semibold">Zara&rsquo;s birthday</p><span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#5a0f1e]/30 bg-white/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#5a0f1e]"><Lock size={12} aria-hidden/>Coming soon</span><p className="mt-3 text-sm font-semibold text-[#6b5750]">Birthday letters are locked while we finish them.</p><Link href="/birthdays" className={`${btnGhost} mt-5 w-full`}>See Birthdays</Link></aside>
-</div></section>
-<section className="hidden lg:block"><h2 className="font-serif text-[28px] font-bold text-[#2a0d12]">Still on your desk</h2>
-<div className="mt-7 grid grid-cols-4 gap-8">
-<Link href="/letters" className="-rotate-2 transition hover:-translate-y-1"><EnvelopeArt label="Zara · ready" stamp="Z" seal={48}/></Link>
-<Link href="/letters" className="rotate-1 transition hover:-translate-y-1"><EnvelopeArt label="Amara · draft" stamp="A" seal={48}/></Link>
-<Link href="/letters" className="-rotate-1 transition hover:-translate-y-1"><EnvelopeArt label="Mum · draft" stamp="M" seal={48}/></Link>
-<Link href="/write" className="grid aspect-[1.62] place-items-center rounded-md border-2 border-dashed border-[#8a6a4a]/50 text-sm font-bold text-[#2a0d12] transition hover:bg-white/40">+ Start a new letter</Link>
-</div></section>
-<section className="lg:hidden"><p className={eyebrow}>{dateEyebrow()}</p>
-<h1 className="mt-3 font-serif text-[42px] font-bold leading-[1.05] text-[#2a0d12]">Some words<br/>deserve a letter.</h1>
-<div className="mt-5 flex items-center gap-3 rounded-[22px] border border-dashed border-[#5a0f1e]/35 bg-white/55 p-4 shadow-[0_16px_38px_rgba(122,74,40,.12)] backdrop-blur-xl">
-<div className="min-w-0 flex-1"><p className={eyebrow}>Birthdays · Locked</p><p className="mt-1 font-serif font-bold">Zara&rsquo;s birthday</p><p className="mt-0.5 text-xs font-semibold text-[#6b5750]">Birthday letters are locked while we finish them.</p><Link href="/birthdays" className="mt-1.5 inline-block text-xs font-bold text-[#8a6a1f] underline decoration-[#c69c4a] decoration-2 underline-offset-4">See Birthdays</Link></div>
-<span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#5a0f1e]/30 bg-white/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#5a0f1e]"><Lock size={12} aria-hidden/>Coming soon</span>
-</div>
-<div className="mt-4 overflow-hidden rounded-[26px] border border-white/80 bg-white/55 shadow-[0_20px_44px_rgba(122,74,40,.16)] backdrop-blur-xl">
-<div className="relative bg-[radial-gradient(120%_130%_at_20%_0%,#7a1a2e,#4a0c1c_62%,#380816)] px-8 py-8"><div className="-rotate-2"><EnvelopeArt label="" stamp="L" seal={52}/></div></div>
-<div className="p-5"><p className="font-serif text-[22px] font-bold">Something arrived in the post</p><p className="mt-1 text-sm text-[#7c665e]">From Kareem · sealed for you</p>
-<Link href={user?'/inbox':'/write'} className={`${btn} mt-4 w-full py-4 text-base`}>Break the seal</Link></div></div>
-<p className={`${eyebrow} mt-7`}>Continue writing</p>
-<div className="mt-3 grid grid-cols-2 gap-3">
-<Link href="/letters" className="rounded-[20px] bg-[#4a0c1c] p-5 pt-10 text-[#fdf3e3] shadow-lg"><span className="font-serif text-lg font-bold">For Zara</span><span className="block text-xs opacity-80">Ready to send</span></Link>
-<Link href="/letters" className="rounded-[20px] border border-white/80 bg-white/70 p-5 pt-10 shadow backdrop-blur"><span className="font-serif text-lg font-bold">For Amara</span><span className="block text-xs text-[#7c665e]">Draft</span></Link>
-</div></section></main>)}
+import ThemeToggle from '@/components/ThemeToggle';
+
+const eyebrow = 'text-xs font-bold uppercase tracking-[0.14em] text-[#73530f]';
+const btn = 'pressable inline-flex min-h-[46px] items-center justify-center rounded-full bg-[#5a0f1e] px-7 py-3 text-[15px] font-bold text-white shadow-[0_14px_30px_rgba(90,15,30,.28)] transition hover:bg-[#430b17]';
+const btnGhost = 'pressable inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#c69c4a]/40 bg-white/80 px-6 py-3 text-[15px] font-bold text-[#5a0f1e] shadow backdrop-blur transition hover:bg-white';
+const pill = 'pressable inline-flex items-center justify-center rounded-full border border-[#c69c4a]/40 bg-white/80 px-5 py-2.5 text-[15px] font-bold text-[#5a0f1e] shadow backdrop-blur transition hover:bg-white';
+
+function EnvelopeArt({ label = 'for you, sealed with love', className = '' }: { label?: string; className?: string }) {
+  return (
+    <div aria-hidden className={`figma-envelope aspect-[1.55] w-full ${className}`}>
+      <span className="absolute right-[7%] top-[16%] grid h-16 w-14 place-items-center rounded-md bg-[#5a0f1e] text-[#f3e3bd] shadow">
+        <Mail size={22} />
+      </span>
+      <span className="absolute left-1/2 top-[52%] grid h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#5a0f1e] font-serif text-[28px] font-bold text-[#f3e3bd] shadow-[0_16px_34px_rgba(90,15,30,.35)]">L</span>
+      <span className="absolute bottom-[8%] left-[8%] -rotate-2 [font-family:var(--font-caveat)] text-[clamp(20px,2vw,28px)] font-semibold text-[#2a1210]">{label}</span>
+    </div>
+  );
+}
+
+function Landing() {
+  return (
+    <main id="main-content" className="mx-auto w-full max-w-[1200px] px-6 pb-32 pt-6 sm:px-8 lg:px-0 lg:pb-20 lg:pt-16">
+      <div className="flex items-center justify-between lg:hidden">
+        <span className="font-serif text-[28px] font-bold text-[#2a0d12]">Letters</span>
+        <ThemeToggle labelled />
+      </div>
+      <section className="mt-10 grid items-center gap-10 lg:mt-16 lg:grid-cols-2 lg:gap-16">
+        <div>
+          <p className={eyebrow}>A little closer, by letter</p>
+          <h1 className="mt-4 font-serif text-[40px] font-bold leading-[1.15] text-[#2a0d12] lg:text-[44px]">
+            Some words belong<br />in a letter.
+          </h1>
+          <p className="mt-4 max-w-md text-[15px] text-[#65524e]">
+            Write a note, tuck in a memory, and send it sealed. All they need is the link.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/signup" className={btn}>Sign up</Link>
+            <Link href="/login" className={btnGhost}>Log in</Link>
+          </div>
+        </div>
+        <div className="rounded-[24px] bg-[#efdcc0]/70 p-6 sm:p-10">
+          <div className="-rotate-2"><EnvelopeArt /></div>
+        </div>
+      </section>
+      <section aria-label="How it works" className="glass-card mt-12 grid gap-8 p-7 sm:grid-cols-3 lg:mt-16 lg:p-9">
+        {[
+          ['01', 'Write it', 'Give your words a place of their own.'],
+          ['02', 'Seal it', 'Add photos and choose how it opens.'],
+          ['03', 'Share it', 'Send one link. A reply can come right back.'],
+        ].map(([n, t, d]) => (
+          <div key={n}>
+            <p className="text-xs font-bold text-[#73530f]">{n}</p>
+            <h2 className="mt-2 font-serif text-xl font-bold text-[#2a0d12]">{t}</h2>
+            <p className="mt-1.5 text-[15px] text-[#65524e]">{d}</p>
+          </div>
+        ))}
+      </section>
+    </main>
+  );
+}
+
+export default function Home() {
+  const { user, profile, loading } = useAuth(false);
+  if (!loading && !user) return <Landing />;
+  const initial = ((profile?.display_name || user?.email || 'H')[0] || 'H').toUpperCase();
+  return (
+    <main id="main-content" className="mx-auto w-full max-w-[1200px] px-6 pb-32 pt-6 sm:px-8 lg:px-0 lg:pb-20 lg:pt-8">
+      <div className="flex items-center justify-between lg:hidden">
+        <span className="font-serif text-[28px] font-bold text-[#2a0d12]">Letters</span>
+        <span className="flex items-center gap-2">
+          <ThemeToggle />
+          <Link href="/profile" aria-label="Profile" className="grid h-12 w-12 place-items-center rounded-full bg-[#5a0f1e] font-bold text-white shadow">{initial}</Link>
+        </span>
+      </div>
+
+      <header className="mt-8 lg:mt-2">
+        <p className={eyebrow}>Your desk</p>
+        <h1 className="mt-3 font-serif text-[40px] font-bold leading-[1.15] text-[#2a0d12] lg:text-[36px]">
+          Some words deserve a letter.
+        </h1>
+        <p className="mt-3 text-[15px] text-[#65524e]">
+          Pick up a draft or start a new letter. Add photos, seal it, and share a link.
+        </p>
+      </header>
+
+      <div className="mt-8 lg:hidden"><EnvelopeArt label="for you" /></div>
+
+      <section className="mt-8 grid items-start gap-6 lg:mt-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
+        <div className="grid gap-6">
+          <div className="glass-card p-7 lg:p-8">
+            <h2 className="font-serif text-xl font-bold text-[#2a0d12]">Continue writing</h2>
+            <p className="mt-2 text-[15px] text-[#65524e]">Your draft is waiting on your desk.</p>
+            <Link href="/write" className={`${btn} mt-6 min-w-[170px]`}>Continue</Link>
+          </div>
+          <div className="glass-card p-7 lg:p-8">
+            <h2 className="flex items-center gap-2 font-serif text-xl font-bold text-[#2a0d12]">
+              Birthdays — Coming Soon
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#5a0f1e]/30 bg-white/70 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#5a0f1e]">
+                <Lock size={11} aria-hidden /> Locked
+              </span>
+            </h2>
+            <p className="mt-2 text-[15px] text-[#65524e]">Locked for now, not available yet.</p>
+            <Link href="/birthdays" className={`${btnGhost} mt-5`}>See Birthdays</Link>
+          </div>
+        </div>
+        <div className="hidden pt-6 lg:block">
+          <div className="rotate-2"><EnvelopeArt /></div>
+        </div>
+      </section>
+
+      <nav aria-label="More" className="mt-8 flex flex-wrap gap-3">
+        <Link href="/inbox" className={pill}>Inbox</Link>
+        <Link href="/birthdays" className={`${pill} lg:hidden`}>Birthdays</Link>
+        <Link href="/guide" className={pill}>How Letters works</Link>
+      </nav>
+    </main>
+  );
+}

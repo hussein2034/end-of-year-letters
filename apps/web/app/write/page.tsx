@@ -229,9 +229,9 @@ function WriteForm() {
 
   return (
     <PageShell
-      eyebrow="The writing desk"
-      title={editId ? 'Edit your letter' : 'Write a letter'}
-      subtitle="Seal it, then share the link or send it direct to a username."
+      eyebrow="Letter composer"
+      title={editId ? 'Edit your letter' : 'Write your letter'}
+      subtitle="Choose who it is for, add photos, pick an opening style."
       wide
     >
       <div className="space-y-5">

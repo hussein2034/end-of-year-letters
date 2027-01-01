@@ -199,7 +199,7 @@ export default function InboxPage() {
   const pendingCount = deliveries.filter((d) => d.state === 'pending').length;
 
   return (
-    <PageShell wide eyebrow="Postbox" title="Inbox" subtitle="Letters sent direct to you, and replies to letters you sent.">
+    <PageShell wide eyebrow="Inbox" title="Sealed for you" subtitle="Letters sent to your username arrive here.">
       <div className="space-y-4">
         {setupPending || setup ? <SetupNotice /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}

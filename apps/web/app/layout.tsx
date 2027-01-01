@@ -27,7 +27,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${playfair.variable} ${figtree.variable} ${caveat.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${playfair.variable} ${figtree.variable} ${caveat.variable}`}>
+      <head>
+        {/* Figma dark variants: restore the local UI theme before paint. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('letters-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}" }} />
+      </head>
       <body>
         <a
           href="#main-content"

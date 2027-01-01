@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
- * Letters admin — docs/DESIGN_SYSTEM_PDF.md (admin p.73):
+ * Letters admin — Figma 'Web Screen (Responsive)' Admin Overview:
  * dark burgundy sidebar, cream/blush lined-paper ground (vertical rules
  * every 72px, same ground as apps/web), Playfair headings, Figtree
  * interface, Caveat handwritten labels, gold eyebrow, glass/cream cards,
@@ -14,18 +14,18 @@
   --burgundy: #5a0f1e;
   --burgundy-dark: #4a0c1c;
   --burgundy-deep: #430b17;
-  --ink: #2a0d12;
-  --ink-soft: #5c4750;
-  --gold: #8a6a1f;
+  --ink: #2a0a11;
+  --ink-soft: #65524e;
+  --gold: #73530f;
   --gold-bright: #c69c4a;
-  --cream: #f8ecdc;
-  --envelope: #f3dfae;
+  --cream: #faf3e6;
+  --envelope: #f2dead;
 }
 
 body {
   background:
     repeating-linear-gradient(90deg, rgba(138, 106, 74, 0.07) 0 1px, transparent 1px 72px),
-    linear-gradient(128deg, #f2d3cc 0%, #f7e3d3 34%, #f9eed9 62%, #f3e0b8 100%);
+    linear-gradient(115deg, #f6ddd2 0%, #faf3e6 38%, #fcf5e8 62%, #f3e3bd 100%);
   background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-figtree), system-ui, sans-serif;
@@ -53,9 +53,9 @@ body {
 @layer components {
   /* Gold eyebrow: 11px bold, .22em, uppercase. */
   .admin-eyebrow {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.22em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--gold);
   }

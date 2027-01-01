@@ -6,8 +6,8 @@ import { Button, Card, Field, Notice, PageShell } from '@/components/ui';
 import { createClient } from '@/lib/supabase/client';
 import { friendlyError } from '@/lib/helpers';
 
-/* PDF motifs: gold eyebrow, airmail stripe, stamp, envelope + wax seal. */
-const eyebrow = 'text-[11px] font-bold uppercase tracking-[0.22em] text-[#8a6a1f]';
+/* Figma 'Web Screen (Responsive)' auth: heading + glass form card. */
+const eyebrow = 'text-xs font-bold uppercase tracking-[0.14em] text-[#73530f]';
 const linkCls =
   'font-bold text-[#5a0f1e] underline decoration-[#c69c4a] decoration-2 underline-offset-4 transition hover:text-[#430b17]';
 const airmail =
@@ -28,7 +28,7 @@ function Seal({ size = 76 }: { size?: number }) {
 function EnvelopeArt({ label }: { label: string }) {
   return (
     <div aria-hidden
-      className="relative aspect-[1.62] w-full -rotate-2 overflow-hidden rounded-[4px] bg-[linear-gradient(155deg,#f6e7c2,#ecd7a8_55%,#e6cf9c)] shadow-[0_28px_55px_rgba(0,0,0,.35)]">
+      className="figma-envelope aspect-[1.55] w-full">
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 600 370" preserveAspectRatio="none">
         <polygon points="0,0 600,0 300,205" fill="#f1deb2" />
         <polygon points="0,370 300,190 600,370" fill="#e9d29e" opacity=".65" />
@@ -63,16 +63,11 @@ function AuthLayout({ eyebrowText, heading, sub, panelHeading, panelLabel, panel
   return (
     <PageShell size="wide">
       <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
-        <aside className="relative hidden overflow-hidden rounded-[26px] bg-[radial-gradient(120%_130%_at_20%_0%,#7a1a2e,#4a0c1c_62%,#380816)] p-10 shadow-[0_24px_55px_rgba(90,15,30,.30)] lg:block xl:p-12">
-          <p className={`${eyebrow} text-[#e8c678]`}>Letters · By post, sealed</p>
-          <p className="mt-3 font-serif text-4xl font-bold leading-tight text-[#fdf3e3]">{panelHeading}</p>
-          <div className="mt-10"><EnvelopeArt label={panelLabel} /></div>
-          <p className="mt-8 -rotate-1 [font-family:var(--font-caveat)] text-2xl font-semibold text-[#f3e3bd]">{panelNote}</p>
-        </aside>
+        <aside className="relative hidden lg:block"><div className="rounded-[24px] bg-[#efdcc0]/70 p-10"><div className="-rotate-2"><EnvelopeArt label={panelLabel} /></div></div><p className="mt-6 font-serif text-xl font-bold text-[#2a0d12]">{panelHeading}</p><p className="mt-1 text-[15px] text-[#65524e]">{panelNote}</p></aside>
         <section className="mx-auto w-full max-w-xl">
           <p className={eyebrow}>{eyebrowText}</p>
-          <h1 className="mt-3 font-serif text-4xl font-bold leading-[1.05] tracking-[-0.01em] text-[#2a0d12] lg:text-5xl">{heading}</h1>
-          <p className="mt-3 text-[#6b5750] lg:text-lg">{sub}</p>
+          <h1 className="mt-3 font-serif text-[36px] font-bold leading-[1.15] text-[#2a0d12]">{heading}</h1>
+          <p className="mt-2 text-[15px] text-[#65524e]">{sub}</p>
           <div className="mt-6 lg:mt-8">{children}</div>
         </section>
       </div>
@@ -104,7 +99,7 @@ export default function ForgotPage() {
 
   return (
     <AuthLayout
-      eyebrowText="Letters · Account help"
+      eyebrowText="Account help"
       heading="Forgot your password?"
       sub="We will email you a link to set a new one."
       panelHeading={<>Lost the key<br />to your desk?</>}

@@ -179,8 +179,8 @@ export default function BusinessPage() {
 
   return (
     <PageShell
-      eyebrow="For business"
-      title="Letters for business"
+      eyebrow="Business"
+      title="Letters for your brand"
       subtitle={`Customer letters that feel personal, not like bulk mail. ${BUSINESS_FREE_SENDS} free sends every month.`}
       wide
     >

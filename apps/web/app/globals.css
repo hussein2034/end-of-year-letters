@@ -3,9 +3,11 @@
 @tailwind utilities;
 
 /*
- * Letters design system — docs/DESIGN_SYSTEM_PDF.md (77pp PDF).
- * Burgundy #5A0F1E · ink #2A0D12 · gold #C69C4A / #8A6A1F ·
- * lined blush ground (vertical rules every 72px) · envelope cream #F3DFAE.
+ * Letters design system — Figma file fGjIRI6OiVnN5NjHtMzoFX,
+ * page 'Web Screen (Responsive)' (+ 'Mobile Screen').
+ * Burgundy #5A0F1E · ink #2A0A11 · gold #C69C4A / #73530F ·
+ * lined cream ground #FAF3E6 (vertical rules) · envelope #F2DEAD.
+ * Dark: ground #24151A · card #37252B · accent #EFB5B8 · gold #EFCA84.
  * Playfair Display headings, Figtree interface, Caveat handwritten labels.
  * Glass cards/inputs: white .55–.7, blur, white border, warm shadow.
  * Radius: inputs 12, cards 20–26, pill buttons/nav. Focus: 3px gold ring.
@@ -17,26 +19,26 @@
   --burgundy-dark: #4a0c1c;
   --burgundy-deep: #430b17;
   --burgundy-soft: #8a2a44;
-  --ink: #2a0d12;
-  --ink-soft: #5c4750;
-  --ink-mute: #8a767e;
+  --ink: #2a0a11;
+  --ink-soft: #65524e;
+  --ink-mute: #735954;
   --gold: #c69c4a;
-  --gold-dark: #8a6a1f;
-  --cream: #f8ecdc;
+  --gold-dark: #73530f;
+  --cream: #faf3e6;
   --cream-deep: #f7ecd2;
   --cream-paper: #fffdf5;
-  --envelope: #f3dfae;
+  --envelope: #f2dead;
   --blush: #f6ddd2;
   --danger: #b91c1c;
-  --glass-bg: rgba(255, 255, 255, 0.62);
-  --glass-bg-strong: rgba(255, 255, 255, 0.7);
-  --glass-bg-soft: rgba(255, 255, 255, 0.55);
-  --glass-border: rgba(255, 255, 255, 0.85);
-  --warm-shadow: 0 18px 42px rgba(122, 74, 40, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --glass-bg: rgba(255, 253, 250, 0.72);
+  --glass-bg-strong: rgba(255, 253, 250, 0.92);
+  --glass-bg-soft: rgba(255, 253, 250, 0.6);
+  --glass-border: rgba(198, 156, 74, 0.28);
+  --warm-shadow: 0 18px 42px rgba(122, 74, 40, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --warm-shadow-sm: 0 8px 28px rgba(122, 74, 40, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --focus-ring: 0 0 0 3px rgba(198, 156, 74, 0.55);
   --radius-field: 12px;
-  --radius-card: 24px;
+  --radius-card: 20px;
   --shell-max: 80rem;
 }
 
@@ -48,7 +50,7 @@ body {
   /* Lined blush paper: vertical rules every 72px over a warm blush wash. */
   background:
     repeating-linear-gradient(90deg, rgba(138, 106, 74, 0.08) 0 1px, transparent 1px 72px),
-    linear-gradient(128deg, #f2d3cc 0%, #f7e3d3 34%, #f9eed9 62%, #f3e0b8 100%);
+    linear-gradient(115deg, #f6ddd2 0%, #faf3e6 38%, #fcf5e8 62%, #f3e3bd 100%);
   background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-figtree), system-ui, sans-serif;
@@ -80,9 +82,9 @@ h1, h2, h3 {
 /* Eyebrow: 11px bold, .22em tracking, gold, uppercase. */
 .eyebrow {
   font-family: var(--font-figtree), system-ui, sans-serif;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--gold-dark);
 }
@@ -400,3 +402,72 @@ input[type='search']::-webkit-search-cancel-button {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass, .glass-card, .glass-soft, .field, .chip { background: rgba(255, 250, 242, 0.96); }
 }
+
+
+/* ---- Figma Web Screen (Responsive): dark variants ---- */
+[data-theme='dark'] {
+  --ink: #faf3e6;
+  --ink-soft: #dcc5c3;
+  --ink-mute: #c9aaa9;
+  --gold: #efca84;
+  --gold-dark: #efca84;
+  --cream: #24151a;
+  --cream-deep: #37252b;
+  --cream-paper: #37252b;
+  --glass-bg: rgba(55, 37, 43, 0.82);
+  --glass-bg-strong: rgba(75, 48, 56, 0.92);
+  --glass-bg-soft: rgba(55, 37, 43, 0.66);
+  --glass-border: rgba(239, 181, 184, 0.22);
+  --warm-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+  --warm-shadow-sm: 0 8px 28px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+[data-theme='dark'] body {
+  background:
+    repeating-linear-gradient(90deg, rgba(239, 202, 132, 0.05) 0 1px, transparent 1px 72px),
+    linear-gradient(115deg, #2e1a20 0%, #24151a 45%, #1d1116 100%);
+  color: var(--ink);
+}
+[data-theme='dark'] h1, [data-theme='dark'] h2, [data-theme='dark'] h3 { color: var(--ink); }
+[data-theme='dark'] .field { color: var(--ink); }
+[data-theme='dark'] .field::placeholder { color: var(--ink-mute); }
+[data-theme='dark'] .letter-paper {
+  background: linear-gradient(180deg, #37252b 0%, #2e1e24 100%);
+  border-color: var(--glass-border);
+  color: var(--ink);
+}
+[data-theme='dark'] .chip { color: #efb5b8; }
+[data-theme='dark'] .chip[aria-pressed='true'], [data-theme='dark'] .chip-active {
+  background: #efb5b8; border-color: #efb5b8; color: #2a0a11;
+}
+[data-theme='dark'] .hand { color: #efb5b8; }
+/* Hardcoded light utilities used across pages, remapped in dark only. */
+[data-theme='dark'] .text-\[\#2A0D12\], [data-theme='dark'] .text-\[\#2a0d12\],
+[data-theme='dark'] .text-\[\#2a1210\] { color: #faf3e6 !important; }
+[data-theme='dark'] .text-\[\#6b5750\], [data-theme='dark'] .text-\[\#7c665e\] { color: #dcc5c3 !important; }
+[data-theme='dark'] .text-\[\#5A0F1E\], [data-theme='dark'] .text-\[\#5a0f1e\] { color: #efb5b8 !important; }
+[data-theme='dark'] .text-\[\#8A6A1F\], [data-theme='dark'] .text-\[\#8a6a1f\] { color: #efca84 !important; }
+[data-theme='dark'] .bg-white\/70, [data-theme='dark'] .bg-white\/60,
+[data-theme='dark'] .bg-white\/55, [data-theme='dark'] .bg-white\/50,
+[data-theme='dark'] .bg-white\/40, [data-theme='dark'] .bg-white\/80 {
+  background-color: rgba(55, 37, 43, 0.82) !important;
+}
+[data-theme='dark'] .border-white\/85, [data-theme='dark'] .border-white\/80,
+[data-theme='dark'] .border-white\/90 { border-color: rgba(239, 181, 184, 0.22) !important; }
+
+/* Flat Figma envelope: beige body, airmail top band, burgundy stamp/seal. */
+.figma-envelope {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #f6e7c2, var(--envelope) 60%, #ecd49c);
+  box-shadow: 0 24px 50px rgba(122, 74, 40, 0.2);
+}
+.figma-envelope::before {
+  content: '';
+  position: absolute; inset: 0 0 auto 0; height: 18px;
+  background: repeating-linear-gradient(90deg, var(--burgundy) 0 34px, #f3e3bd 34px 52px, var(--gold) 52px 86px, #f3e3bd 86px 104px);
+}
+[data-theme='dark'] .text-\[\#65524e\] { color: #dcc5c3 !important; }
+[data-theme='dark'] .text-\[\#73530f\] { color: #efca84 !important; }
+[data-theme='dark'] .bg-\[\#efdcc0\]\/70 { background-color: rgba(75, 48, 56, 0.55) !important; }

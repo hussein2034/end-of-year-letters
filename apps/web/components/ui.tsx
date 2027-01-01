@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Letters design system (web) — docs/DESIGN_SYSTEM_PDF.md.
- * Burgundy #5A0F1E, ink #2A0D12, gold #C69C4A/#8A6A1F, lined blush ground,
+ * Letters design system (web) — Figma 'Web Screen (Responsive)'.
+ * Burgundy #5A0F1E, ink #2A0A11, gold #C69C4A/#73530F, lined cream ground,
  * glass cards/inputs (white .55-.7, blur, white border, warm shadow),
  * pill buttons, Playfair/Figtree/Caveat, eyebrow, stamp/envelope motifs.
  * Desktop-first; mobile glass bottom nav always present (PageShell clears it).
@@ -32,7 +32,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-[#5A0F1E] text-white shadow-[0_14px_30px_rgba(90,15,30,0.3)] hover:bg-burgundy-deep active:bg-burgundy-deep',
-  secondary: 'glass-soft text-[#5A0F1E] hover:bg-white/70',
+  secondary: 'border border-[#C69C4A]/40 bg-white/80 text-[#5A0F1E] shadow-[0_8px_24px_rgba(122,74,40,0.12)] backdrop-blur hover:bg-white',
   tertiary: 'border border-white/85 bg-[#F3DFAE]/80 text-[#2A0D12] shadow-[0_8px_24px_rgba(122,74,40,0.16)] hover:bg-[#F3DFAE]',
   destructive: 'bg-danger text-white shadow-[0_14px_30px_rgba(185,28,28,0.28)] hover:bg-danger-dark',
   danger: 'bg-danger text-white shadow-[0_14px_30px_rgba(185,28,28,0.28)] hover:bg-danger-dark',
@@ -42,16 +42,16 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: 'px-3.5 py-1.5 text-xs',
-  md: 'px-5 py-2.5 text-sm',
-  lg: 'px-7 py-3 text-base',
+  sm: 'px-4 py-2 text-[13px]',
+  md: 'min-h-[46px] px-6 py-2.5 text-[15px]',
+  lg: 'min-h-[52px] px-8 py-3 text-base',
   icon: 'h-10 w-10 p-0',
 };
 
 function buttonClasses(variant: ButtonVariant, size: ButtonSize, className = '') {
   const resolvedSize = variant === 'icon' && size === 'md' ? 'icon' : size;
   return [
-    'pressable inline-flex items-center justify-center gap-2 rounded-full font-semibold',
+    'pressable inline-flex items-center justify-center gap-2 rounded-full font-bold',
     'disabled:cursor-not-allowed disabled:opacity-50',
     'focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C69C4A]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-cream',
     BUTTON_VARIANTS[variant],
@@ -109,7 +109,7 @@ export function LinkButton({
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`glass-card p-5 sm:p-6 lg:p-7 ${className}`}>
+    <div className={`glass-card p-6 sm:p-7 lg:p-8 ${className}`}>
       {children}
     </div>
   );
@@ -118,10 +118,10 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 export type PageShellSize = 'narrow' | 'default' | 'wide' | 'full';
 
 const SHELL_WIDTHS: Record<PageShellSize, string> = {
-  narrow: 'max-w-xl',
-  default: 'max-w-3xl',
-  wide: 'max-w-6xl',
-  full: 'max-w-7xl',
+  narrow: 'max-w-[560px]',
+  default: 'max-w-[880px]',
+  wide: 'max-w-[1200px]',
+  full: 'max-w-[1200px]',
 };
 
 /**
@@ -147,15 +147,15 @@ export function PageShell({
   return (
     <main
       id="main-content"
-      className={`mx-auto w-full px-4 pb-32 pt-8 sm:px-6 lg:px-8 lg:pb-24 lg:pt-14 ${width} ${className}`}
+      className={`mx-auto w-full px-6 pb-32 pt-6 sm:px-8 lg:px-0 lg:pb-24 lg:pt-10 ${width} ${className}`}
     >
       {breadcrumb ? <div className="mb-4">{breadcrumb}</div> : null}
       {title ? (
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-8">
+        <header className="mb-8 flex flex-wrap items-end justify-between gap-4 lg:mb-10">
           <div className="min-w-0">
             {eyebrow ? <p className="eyebrow mb-2">{eyebrow}</p> : null}
-            <h1 className="font-serif text-3xl font-bold leading-tight text-[#2A0D12] sm:text-4xl lg:text-5xl">{title}</h1>
-            {subtitle ? <p className="mt-2 max-w-2xl text-ink-soft lg:text-lg">{subtitle}</p> : null}
+            <h1 className="font-serif text-[34px] font-bold leading-[1.15] text-[#2A0D12] lg:text-[36px]">{title}</h1>
+            {subtitle ? <p className="mt-2 max-w-2xl text-[15px] text-ink-soft">{subtitle}</p> : null}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
@@ -178,7 +178,7 @@ export function SectionHeading({
     <div className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${className}`}>
       <div>
         {eyebrow ? <p className="eyebrow mb-1.5">{eyebrow}</p> : null}
-        <h2 className="font-serif text-2xl font-bold text-[#2A0D12] lg:text-3xl">{title}</h2>
+        <h2 className="font-serif text-xl font-bold text-[#2A0D12]">{title}</h2>
         {subtitle ? <p className="mt-1 text-sm text-ink-soft">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

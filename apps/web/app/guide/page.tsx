@@ -51,9 +51,9 @@ export default function GuidePage() {
   return (
     <PageShell
       wide
-      eyebrow="Letters · Guide"
+      eyebrow="Guide"
       title="How Letters works"
-      subtitle="Everything you need to send a sealed letter someone will remember."
+      subtitle="Write, seal, share the link, get a reply."
     >
       <div className="grid gap-4 md:grid-cols-2 lg:gap-6 xl:grid-cols-3">
         {SECTIONS.map(({ icon: Icon, title, body, locked }) => (

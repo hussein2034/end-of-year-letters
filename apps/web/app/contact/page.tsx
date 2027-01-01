@@ -11,7 +11,7 @@ export default function ContactPage() {
   return (
     <PageShell
       wide
-      eyebrow="Letters · Contact"
+      eyebrow="Contact"
       title="Contact the developer"
       subtitle="Letters is built by Iconic Kreation. Real human, real replies."
     >

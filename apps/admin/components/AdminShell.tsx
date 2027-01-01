@@ -24,9 +24,9 @@ function Brand() {
     <div className="flex items-center gap-3.5">
       <AdminStamp tone="cream" />
       <span className="min-w-0">
-        <span className="admin-eyebrow admin-eyebrow-on-dark block truncate">End-of-Year Letters</span>
+        <span className="admin-eyebrow admin-eyebrow-on-dark block truncate">Letters</span>
         <span className="mt-0.5 flex items-baseline gap-2">
-          <span className="font-serif text-[1.65rem] font-bold leading-none text-cream">Admin</span>
+          <span className="font-serif text-[1.65rem] font-bold leading-none text-cream">Letters Admin</span>
           <span aria-hidden className="font-hand text-xl leading-none text-gold-soft">
             the letters desk
           </span>

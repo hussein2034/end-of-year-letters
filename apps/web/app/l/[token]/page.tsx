@@ -252,32 +252,31 @@ export default function RecipientPage() {
 
   if (!opened) {
     return (
-      <PageShell>
-        <div className="rise mx-auto max-w-md pt-6 text-center">
-          <div className="envelope mx-auto rounded-[26px] px-6 py-12 sm:px-10">
-            <p className="eyebrow relative z-10">A sealed letter for you</p>
-            <div className="seal float-seal relative z-10 mx-auto mt-6 flex h-20 w-20 items-center justify-center rounded-full">
-              <span className="font-serif text-3xl font-bold">L</span>
-            </div>
-            <h1 className="relative z-10 mt-6 font-serif text-3xl font-bold text-[#2A0D12] sm:text-4xl">
-              Someone wrote to you.
-            </h1>
-            <p className="relative z-10 mx-auto mt-2 max-w-xs text-sm text-ink-soft">
-              Type your name exactly as they wrote it on the envelope to unseal your letter.
-              No account, no PIN.
-            </p>
-            <form onSubmit={openLetter} className="relative z-10 mx-auto mt-6 max-w-xs space-y-3 text-left">
+      <PageShell size="wide">
+        <div className="rise mx-auto max-w-[880px] pt-2 lg:pt-6">
+          <p className="eyebrow">A letter for you</p>
+          <h1 className="mt-3 font-serif text-[36px] font-bold leading-[1.15] text-[#2A0D12]">
+            Someone sealed this for you
+          </h1>
+          <p className="mt-2 text-[15px] text-ink-soft">Enter your name to open your letter.</p>
+          <div aria-hidden className="figma-envelope mx-auto mt-10 aspect-[1.55] w-full max-w-[560px] rotate-1">
+            <span className="absolute right-[7%] top-[16%] grid h-16 w-14 place-items-center rounded-md bg-[#5a0f1e] font-serif text-xl font-bold text-[#f3e3bd] shadow">L</span>
+            <span className="absolute left-1/2 top-[52%] grid h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#5a0f1e] font-serif text-[28px] font-bold text-[#f3e3bd] shadow">L</span>
+            <span className="absolute bottom-[8%] left-[8%] -rotate-2 [font-family:var(--font-caveat)] text-2xl font-semibold text-[#2a1210]">for you, sealed with love</span>
+          </div>
+          <div className="glass-card mx-auto -mt-6 w-full max-w-[640px] p-6 sm:p-7">
+            <form onSubmit={openLetter} className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
               <Field label="Your name" value={name} autoComplete="name" maxLength={80}
-                onChange={(e) => setName(e.target.value)} placeholder="e.g. Adaeze" />
-              <Button type="submit" disabled={busy === 'open'} className="w-full py-3">
-                {busy === 'open' ? 'Unsealing…' : 'Open my letter'}
+                onChange={(e) => setName(e.target.value)} placeholder="Enter your name" />
+              <Button type="submit" disabled={busy === 'open'} className="min-w-[170px]">
+                {busy === 'open' ? 'Unsealing…' : 'Open letter'}
               </Button>
             </form>
             {busy === 'open' ? <Spinner label="Checking the seal…" /> : null}
           </div>
-          {error ? <div className="mt-4 text-left"><Notice kind={setup ? 'warn' : 'error'}>{error}</Notice></div> : null}
-          {reportBlock}
-          <p className="mt-8 text-sm text-ink-mute">
+          {error ? <div className="mx-auto mt-4 max-w-[640px]"><Notice kind={setup ? 'warn' : 'error'}>{error}</Notice></div> : null}
+          <div className="text-center">{reportBlock}</div>
+          <p className="mt-8 text-center text-sm text-ink-mute">
             Want to write one back?{' '}
             <LinkButton href="/write" variant="ghost" className="px-1 py-0">
               <PenLine size={14} /> Create your own letter
